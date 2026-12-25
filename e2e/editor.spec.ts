@@ -1,6 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import {
+  accountFile,
+  answer,
+  bufferName,
+  folderOfThisWalk,
+  keyRow,
+  linesOnScreen,
+  minibufferInput,
+  openFileFromStart,
+} from "./editor-steps";
 import { expect, screenshot, startScreen, test } from "./support";
 
 test("a folder leads to a file, which is edited and saved", async ({ loggedIn }) => {
@@ -56,7 +65,7 @@ test("the diagram adds a step to a command, and the command runs", async ({ logg
   await expect(loggedIn.getByTestId("echo-area")).toHaveText("added by the walk");
 
   await keyRow(loggedIn).locator('[data-command="diagram-toggle"]').click();
-  await expect(loggedIn.getByTestId("text-view").locator(".cm-line")).toHaveText([
+  await expect(linesOnScreen(loggedIn)).toHaveText([
     "(defcommand greet ()",
     '  "Greet."',
     '  (message "hello")',
@@ -114,45 +123,10 @@ test("a reload finds the terminal and the file again", async ({ loggedIn }) => {
   await expect(textOf(loggedIn)).toHaveText("still here");
 });
 
-function folderOfThisWalk(): string {
-  return `walk-${test.info().project.name}`;
-}
-
-function accountFile(path: string, text: string): string {
-  const file = join(process.env.PWAMACS_E2E_ACCOUNT_HOME!, folderOfThisWalk(), path);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
-  return file;
-}
-
-async function openFileFromStart(page: Page, path: string): Promise<void> {
-  await startScreen(page).locator('[data-command="find-file"]').click();
-  await answer(page, `~/${folderOfThisWalk()}/${path}`);
-  await expect(bufferName(page)).toContainText(path.slice(path.lastIndexOf("/") + 1));
-}
-
-async function answer(page: Page, text: string): Promise<void> {
-  await minibufferInput(page).fill(text);
-  await page.getByTestId("minibuffer-accept").click();
-  await expect(page.getByTestId("minibuffer")).toBeHidden();
-}
-
 async function typeInTerminal(page: Page, command: string): Promise<void> {
   await page.getByTestId("terminal-view").click();
   await page.keyboard.type(command);
   await page.keyboard.press("Enter");
-}
-
-function minibufferInput(page: Page): Locator {
-  return page.getByTestId("minibuffer-input");
-}
-
-function keyRow(page: Page): Locator {
-  return page.getByTestId("key-row");
-}
-
-function bufferName(page: Page): Locator {
-  return page.getByTestId("buffer-name");
 }
 
 function textOf(page: Page): Locator {
