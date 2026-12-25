@@ -58,7 +58,7 @@
   .buffer {
     display: flex;
     flex: 1 1 auto;
-    align-items: baseline;
+    align-items: center;
     gap: var(--space-2);
     min-inline-size: 0;
     min-block-size: var(--size-tap);
@@ -70,10 +70,6 @@
     font-weight: 600;
     text-align: start;
     cursor: pointer;
-  }
-
-  .app-name {
-    align-items: center;
   }
 
   .name {

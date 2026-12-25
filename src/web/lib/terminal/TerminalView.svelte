@@ -46,6 +46,7 @@
     overflow: hidden;
     background: var(--terminal-bg);
     font-size: var(--terminal-font-size);
+    --vscode-scrollbar-shadow: transparent;
   }
 
   .terminal :global(.terminal-host) {
@@ -55,5 +56,9 @@
 
   .terminal :global(.xterm) {
     block-size: 100%;
+  }
+
+  .terminal :global(.xterm .xterm-viewport) {
+    background-color: var(--terminal-bg) !important;
   }
 </style>

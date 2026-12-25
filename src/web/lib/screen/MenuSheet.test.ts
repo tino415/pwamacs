@@ -22,7 +22,9 @@ describe("MenuSheet", () => {
       .map((row) => row.textContent?.replace(/\s+/g, " ").trim());
     expect(rows).toEqual([
       "Run a command M-x",
-      "Open C-x C-f",
+      "Open a file C-x C-f",
+      "Open a folder",
+      "Terminal",
       "Buffers",
       "Keys",
       "Messages",

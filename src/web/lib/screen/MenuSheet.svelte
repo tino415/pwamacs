@@ -13,7 +13,9 @@
 
   const entries = [
     { label: "Run a command", command: "execute-extended-command" },
-    { label: "Open", command: "find-file" },
+    { label: "Open a file", command: "find-file" },
+    { label: "Open a folder", command: "open-directory" },
+    { label: "Terminal", command: "terminal" },
     { label: "Buffers", command: "list-buffers" },
     { label: "Keys", command: "describe-bindings" },
     { label: "Messages", command: "view-messages" },
