@@ -1,6 +1,8 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getCookie } from "hono/cookie";
+import { HTTPException } from "hono/http-exception";
+import type { ApiRouter } from "./api/api-router";
 import type { AttemptLimit } from "./auth/attempt-limit";
 import type { Auth } from "./auth/auth";
 import { authRoutes } from "./auth/auth-routes";
@@ -18,6 +20,7 @@ export interface AppOptions {
   cookie: LoginCookie;
   webRoot: string;
   onLogout: (login: Login) => void;
+  api?: ApiRouter;
 }
 
 export type AppEnv = { Variables: { login: Login } };
@@ -26,6 +29,7 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   app.onError((error, c) => {
+    if (error instanceof HTTPException) return error.getResponse();
     console.error("pwamacs:", error instanceof Error ? error.message : error);
     return c.json({ error: "internal error" }, 500);
   });
@@ -33,12 +37,13 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   app.use(securityHeaders({ https: options.origin.startsWith("https:") }));
   app.use(refuseUnknownHost(options.knownHosts));
   app.use(refuseForeignOriginOnStateChange(options.origin));
-  app.use("/api/*", noStore, bodyLimit({ maxSize: 64 * 1024 }));
+  app.use("/api/*", noStore, bodyLimitByPath(options.api?.bodyLimits ?? new Map()));
 
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.route("/api/auth", authRoutes({ ...options, attempts: options.authAttempts }));
 
   app.use("/api/*", requireLogin(options));
+  if (options.api) app.route("/", options.api.routes);
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 
   app.get("*", servePage(options.webRoot));
@@ -61,6 +66,16 @@ function refuseForeignOriginOnStateChange(origin: string): MiddlewareHandler {
     }
     await next();
   };
+}
+
+const standardBodyLimitBytes = 64 * 1024;
+
+function bodyLimitByPath(largerLimits: ReadonlyMap<string, number>): MiddlewareHandler {
+  const standard = bodyLimit({ maxSize: standardBodyLimitBytes });
+  const larger = new Map(
+    [...largerLimits].map(([path, maxSize]) => [path, bodyLimit({ maxSize })] as const),
+  );
+  return (c, next) => (larger.get(c.req.path) ?? standard)(c, next);
 }
 
 const noStore: MiddlewareHandler = async (c, next) => {

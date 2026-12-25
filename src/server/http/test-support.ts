@@ -6,7 +6,7 @@ import { WebSocket } from "ws";
 import type { ServerMessage } from "../../shared/protocol";
 import { websocketPath } from "../../shared/protocol";
 import type { Config } from "../config";
-import { pingFeature } from "../features/ping";
+import { composeServerParts } from "../composition";
 import type { PasskeyCeremony } from "./auth/ceremony";
 import { issueEnrollCode } from "./auth/enroll-codes";
 import { startServer, type RunningServer, type ServerOptions } from "./server";
@@ -61,6 +61,7 @@ export class FakeCeremony implements PasskeyCeremony {
 export interface TestServer {
   url: string;
   home: string;
+  accountHome: string;
   webRoot: string;
   clock: Clock;
   server: RunningServer;
@@ -79,6 +80,7 @@ export async function startTestServer(
   overrides: { config?: Partial<Config>; options?: Partial<ServerOptions> } = {},
 ): Promise<TestServer> {
   const home = join(await mkdtemp(join(tmpdir(), "pwamacs-http-")), "home");
+  const accountHome = await mkdtemp(join(tmpdir(), "pwamacs-account-"));
   const webRoot = await writeTestPage();
   const clock = new Clock();
   const start = () =>
@@ -91,7 +93,7 @@ export async function startTestServer(
         secureCookies: false,
         ...overrides.config,
       },
-      features: [pingFeature()],
+      ...composeServerParts({ home: accountHome, shell: "/bin/bash" }),
       webRoot,
       ceremony: new FakeCeremony(),
       user: "owner",
@@ -102,6 +104,7 @@ export async function startTestServer(
   const testServer: TestServer = {
     url: "",
     home,
+    accountHome,
     webRoot,
     clock,
     server: await start(),

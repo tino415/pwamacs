@@ -5,18 +5,21 @@ import { userInfo } from "node:os";
 import type { Duplex } from "node:stream";
 import { websocketPath } from "../../shared/protocol";
 import { preparePrivateHome, type Config } from "../config";
+import type { ApiRouter } from "./api/api-router";
 import { createApp } from "./app";
 import { KnownHosts } from "./known-hosts";
 import { AttemptLimit, type AttemptBudget } from "./auth/attempt-limit";
 import { Auth } from "./auth/auth";
 import { webAuthnCeremony, type PasskeyCeremony } from "./auth/ceremony";
 import { loginCookieFor, loginTokenFrom, type LoginCookie } from "./auth/login-cookie";
-import type { Feature } from "./socket/feature";
+import type { AnyFeature } from "./socket/feature";
 import { SocketHub } from "./socket/socket-hub";
 
 export interface ServerOptions {
   config: Config;
-  features: readonly Feature[];
+  features: readonly AnyFeature[];
+  api?: ApiRouter;
+  stopParts?: () => Promise<void>;
   webRoot: string;
   ceremony?: PasskeyCeremony;
   user?: string;
@@ -62,6 +65,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     cookie,
     webRoot: options.webRoot,
     onLogout: (login) => hub.closeLogin(login.hash),
+    api: options.api,
   });
 
   const server = createAdaptorServer({ fetch: app.fetch }) as Server;
@@ -88,6 +92,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     port,
     async close() {
       await hub.close();
+      await options.stopParts?.();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();

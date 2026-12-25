@@ -3,10 +3,10 @@ import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import type { ClientMessage, ClientMessageType, ServerMessage } from "../../../shared/protocol";
 import { parseClientMessage } from "./client-message";
-import type { Feature, SocketClient } from "./feature";
+import type { AnyFeature, SocketClient } from "./feature";
 
 export interface SocketHubOptions {
-  features: readonly Feature[];
+  features: readonly AnyFeature[];
   isLoginCurrent: (loginId: string) => boolean;
   loginCheckIntervalMs?: number;
   pingIntervalMs?: number;
@@ -26,7 +26,7 @@ export const loggedOutCloseCode = 4401;
 export class SocketHub {
   private readonly server = new WebSocketServer({ noServer: true, maxPayload: maxMessageBytes });
   private readonly clients = new Set<Client>();
-  private readonly featureFor: Map<ClientMessageType, Feature>;
+  private readonly featureFor: Map<ClientMessageType, AnyFeature>;
   private readonly pingTimer: ReturnType<typeof setInterval>;
   private readonly loginTimer: ReturnType<typeof setInterval>;
   private readonly maxBufferedBytes: number;
@@ -137,8 +137,10 @@ export class SocketHub {
   }
 }
 
-function featuresByMessageType(features: readonly Feature[]): Map<ClientMessageType, Feature> {
-  const byType = new Map<ClientMessageType, Feature>();
+function featuresByMessageType(
+  features: readonly AnyFeature[],
+): Map<ClientMessageType, AnyFeature> {
+  const byType = new Map<ClientMessageType, AnyFeature>();
   for (const feature of features) {
     for (const type of feature.handles) {
       if (byType.has(type)) throw new Error(`two features handle the message type ${type}`);
