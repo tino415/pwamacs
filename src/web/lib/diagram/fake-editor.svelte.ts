@@ -32,6 +32,7 @@ export interface FakeEditor {
   values: LispValue[];
   reported: unknown[];
   messages: string[];
+  whileAsking: () => void;
 }
 
 export function fakeEditor(source: string, view = "diagram"): FakeEditor {
@@ -40,6 +41,7 @@ export function fakeEditor(source: string, view = "diagram"): FakeEditor {
   const values: LispValue[] = [];
   const reported: unknown[] = [];
   const messages: string[] = [];
+  const asking = { whileAsking: () => {} };
   const lisp = createInterpreter();
   const buffer = {
     id: 1,
@@ -59,17 +61,35 @@ export function fakeEditor(source: string, view = "diagram"): FakeEditor {
     current: buffer,
     minibuffer: {
       read: vi.fn(async () => {
+        asking.whileAsking();
         const answer = answers.shift();
         if (answer === undefined) throw new Error("no answer left");
         return answer;
       }),
     },
-    readParameter: vi.fn(async (_parameter: Parameter) => values.shift() ?? null),
+    readParameter: vi.fn(async (_parameter: Parameter) => {
+      asking.whileAsking();
+      return values.shift() ?? null;
+    }),
     runCommand: vi.fn(async (name: string) => {
       await lisp.call(name, []);
     }),
     message: (line: string) => messages.push(line),
     report: (error: unknown) => reported.push(error),
   } as unknown as Editor;
-  return { editor, buffer, text, answers, values, reported, messages };
+  return {
+    editor,
+    buffer,
+    text,
+    answers,
+    values,
+    reported,
+    messages,
+    set whileAsking(action: () => void) {
+      asking.whileAsking = action;
+    },
+    get whileAsking() {
+      return asking.whileAsking;
+    },
+  };
 }

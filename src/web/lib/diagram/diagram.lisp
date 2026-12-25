@@ -9,6 +9,8 @@
   :label "Diagram"
   :touch-row '(diagram-toggle diagram-add-step diagram-new-command eval-buffer undo save-buffer))
 
+(add-hook 'after-init-hook 'diagram-show-restored)
+
 (define-key lisp-mode-map "C-c C-d" 'diagram-toggle)
 (define-key lisp-mode-map "C-c C-c" 'eval-buffer)
 (define-key lisp-mode-map "C-M-x" 'eval-defun)

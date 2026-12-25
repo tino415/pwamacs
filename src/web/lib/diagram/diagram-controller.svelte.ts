@@ -11,6 +11,7 @@ import type { TextContent, TextPatch } from "../text/contract";
 import {
   addDefinition,
   addParameter,
+  type NewParameter,
   newCommandText,
   removeParameter,
   renameDefinition,
@@ -113,7 +114,7 @@ export class DiagramController {
   }
 
   async addStepAt(body: Body, index: number): Promise<void> {
-    const formText = await this.readNewStep();
+    const formText = await this.askOverUnchangedText(() => this.readNewStep());
     const tree = this.tree();
     this.apply(insertStep(tree, body, index, formText), "inserted");
   }
@@ -130,18 +131,15 @@ export class DiagramController {
   }
 
   async editStep(step: Step): Promise<void> {
-    const text = await this.editor.minibuffer.read({ prompt: "Step: ", initial: step.text });
+    const text = await this.askOverUnchangedText(() =>
+      this.editor.minibuffer.read({ prompt: "Step: ", initial: step.text }),
+    );
     oneForm(text);
     this.apply([{ from: step.start, to: step.end, insert: text }], step.start);
   }
 
   async editSlot(slot: Slot): Promise<void> {
-    const text = slot.parameter
-      ? slotTextFor(await this.editor.readParameter(slot.parameter), slot.parameter.kind)
-      : await this.editor.minibuffer.read({
-          prompt: `${slot.label || "Value"}: `,
-          initial: slot.text,
-        });
+    const text = await this.askOverUnchangedText(() => this.readSlot(slot));
     oneForm(text);
     this.apply(replaceSlot(this.tree(), slot, text));
   }
@@ -170,43 +168,24 @@ export class DiagramController {
 
   async rename(definition: Definition): Promise<void> {
     const name = (
-      await this.editor.minibuffer.read({ prompt: "Rename to: ", initial: definition.name.text })
+      await this.askOverUnchangedText(() =>
+        this.editor.minibuffer.read({ prompt: "Rename to: ", initial: definition.name.text }),
+      )
     ).trim();
     if (!/^[^\s()"';]+$/.test(name)) throw new LispError("user-error", "A name is one word");
     this.apply(renameDefinition(this.tree(), definition, name));
   }
 
   async editDoc(definition: Definition): Promise<void> {
-    const doc = await this.editor.minibuffer.read({
-      prompt: "Doc: ",
-      initial: definition.doc?.text ?? "",
-    });
+    const doc = await this.askOverUnchangedText(() =>
+      this.editor.minibuffer.read({ prompt: "Doc: ", initial: definition.doc?.text ?? "" }),
+    );
     this.apply(setDoc(this.tree(), definition, doc));
   }
 
   async addParameter(definition: Definition): Promise<void> {
-    const name = (await this.editor.minibuffer.read({ prompt: "Parameter name: " })).trim();
-    if (!/^[^\s()"';]+$/.test(name))
-      throw new LispError("user-error", "A parameter name is one word");
-    let kind: ParameterKind = "expression";
-    let prompt: string | undefined;
-    if (definition.head === "defcommand") {
-      kind = (await this.editor.minibuffer.read({
-        prompt: "Kind: ",
-        initial: "string",
-        requireMatch: true,
-        completion: (input) =>
-          PARAMETER_KINDS.filter((each) => each.startsWith(input.trim())).map((value) => ({
-            value,
-          })),
-      })) as ParameterKind;
-      if (!PARAMETER_KINDS.includes(kind))
-        throw new LispError("user-error", `Unknown kind: ${kind}`);
-      prompt = await this.editor.minibuffer.read({ prompt: "Prompt: ", initial: promptFor(name) });
-    }
-    this.apply(
-      addParameter(this.tree(), definition, { name, kind, ...(prompt ? { prompt } : {}) }),
-    );
+    const parameter = await this.askOverUnchangedText(() => this.readParameterOf(definition));
+    this.apply(addParameter(this.tree(), definition, parameter));
   }
 
   removeParameter(definition: Definition, parameter: DefinitionParameter): void {
@@ -245,6 +224,45 @@ export class DiagramController {
       return;
     }
     throw new LispError("user-error", `${name} is not a command`);
+  }
+
+  private async askOverUnchangedText<T>(ask: () => Promise<T>): Promise<T> {
+    const before = this.content.text();
+    const answer = await ask();
+    if (this.content.text() !== before)
+      throw new LispError("user-error", "The buffer changed, try again");
+    return answer;
+  }
+
+  private async readSlot(slot: Slot): Promise<string> {
+    if (slot.parameter)
+      return slotTextFor(await this.editor.readParameter(slot.parameter), slot.parameter.kind);
+    return this.editor.minibuffer.read({
+      prompt: `${slot.label || "Value"}: `,
+      initial: slot.text,
+    });
+  }
+
+  private async readParameterOf(definition: Definition): Promise<NewParameter> {
+    const name = (await this.editor.minibuffer.read({ prompt: "Parameter name: " })).trim();
+    if (!/^[^\s()"';]+$/.test(name))
+      throw new LispError("user-error", "A parameter name is one word");
+    if (definition.head !== "defcommand") return { name, kind: "expression" };
+    const kind = (await this.editor.minibuffer.read({
+      prompt: "Kind: ",
+      initial: "string",
+      requireMatch: true,
+      completion: (input) =>
+        PARAMETER_KINDS.filter((each) => each.startsWith(input.trim())).map((value) => ({
+          value,
+        })),
+    })) as ParameterKind;
+    if (!PARAMETER_KINDS.includes(kind)) throw new LispError("user-error", `Unknown kind: ${kind}`);
+    const prompt = await this.editor.minibuffer.read({
+      prompt: "Prompt: ",
+      initial: promptFor(name),
+    });
+    return { name, kind, ...(prompt ? { prompt } : {}) };
   }
 
   private async readNewStep(): Promise<string> {

@@ -14,6 +14,13 @@ export function defineDiagramCommands(editor: Editor): void {
   for (const command of diagramCommands(editor)) {
     editor.lisp.defineFunction({ ...command, parameters: [], interactive: true, category: "Lisp" });
   }
+  editor.lisp.defineFunction({
+    name: "diagram-show-restored",
+    doc: "Show as a diagram each Lisp buffer that a reload brought back in diagram-mode.",
+    parameters: [],
+    category: "Lisp",
+    run: () => showRestoredDiagrams(editor),
+  });
 }
 
 function diagramCommands(editor: Editor): Command[] {
@@ -132,6 +139,13 @@ function toggleDiagram(editor: Editor): void {
   throw new LispError("user-error", "Only a Lisp buffer has a diagram");
 }
 
+function showRestoredDiagrams(editor: Editor): null {
+  for (const buffer of editor.buffers) {
+    if (buffer.kind === "text" && buffer.mode === DIAGRAM_MODE) buffer.view = DIAGRAM_VIEW;
+  }
+  return null;
+}
+
 async function evalBuffer(editor: Editor): Promise<void> {
   const buffer = lispBuffer(editor);
   const source = textOf(buffer);
@@ -143,7 +157,7 @@ async function evalBuffer(editor: Editor): Promise<void> {
 async function evalDefun(editor: Editor): Promise<void> {
   const buffer = lispBuffer(editor);
   const source = textOf(buffer);
-  const position = await pointOf(editor, buffer);
+  const position = await offsetOfPoint(editor, buffer);
   const forms = readSource(source).forms;
   const form =
     forms.find((each) => each.start <= position && position <= each.end) ??
@@ -158,7 +172,7 @@ async function evalDefun(editor: Editor): Promise<void> {
   editor.message(printValue(value));
 }
 
-async function pointOf(editor: Editor, buffer: Buffer): Promise<number> {
+async function offsetOfPoint(editor: Editor, buffer: Buffer): Promise<number> {
   if (buffer.view === DIAGRAM_VIEW) {
     const step = diagramController(editor, buffer).selectedStep;
     if (!step) throw new LispError("user-error", "Select a step first");
@@ -166,7 +180,7 @@ async function pointOf(editor: Editor, buffer: Buffer): Promise<number> {
   }
   const point = await editor.lisp.call("point", []);
   if (typeof point !== "number") throw new LispError("error", "The point is not a number");
-  return point;
+  return point - 1;
 }
 
 async function evaluateNamingTheLine(editor: Editor, source: string, origin: string) {

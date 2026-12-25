@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
+import type { Editor } from "../kernel/contract";
 import { defineDiagramCommands } from "./commands";
 import { fakeEditor } from "./fake-editor.svelte";
+
+function placePointAt(editor: Editor, offset: number): void {
+  editor.lisp.defineFunction({
+    name: "point",
+    doc: "Return the position of the point, the first position being 1.",
+    parameters: [],
+    run: () => offset + 1,
+  });
+}
 
 describe("the diagram commands", () => {
   it("toggles a Lisp buffer between its text and its diagram", async () => {
@@ -33,14 +43,17 @@ describe("the diagram commands", () => {
   it("evaluates the form around the point", async () => {
     const fake = fakeEditor("(+ 1 2)\n(+ 3 4)", "text");
     defineDiagramCommands(fake.editor);
-    fake.editor.lisp.defineFunction({
-      name: "point",
-      doc: "Point.",
-      parameters: [],
-      run: () => 10,
-    });
+    placePointAt(fake.editor, "(+ 1 2)\n(+ 3".length);
     await fake.editor.lisp.call("eval-defun", []);
     expect(fake.messages).toEqual(["7"]);
+  });
+
+  it("evaluates the form that ends right before the point", async () => {
+    const fake = fakeEditor("(+ 1 2)\n(+ 3 4)", "text");
+    defineDiagramCommands(fake.editor);
+    placePointAt(fake.editor, "(+ 1 2)".length);
+    await fake.editor.lisp.call("eval-defun", []);
+    expect(fake.messages).toEqual(["3"]);
   });
 
   it("selects and moves steps in a diagram", async () => {
