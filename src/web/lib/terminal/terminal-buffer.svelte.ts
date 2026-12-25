@@ -18,6 +18,7 @@ export class TerminalBuffer {
   closed = false;
 
   private replaying = false;
+  private shownOutput = false;
   private size: TerminalSize;
   private readonly lineListeners = new Set<() => void>();
   private readonly unsubscribes: (() => void)[];
@@ -31,7 +32,7 @@ export class TerminalBuffer {
     this.id = attached.id;
     this.size = openedSize;
     this.unsubscribes = [
-      attached.onOutput((data) => screen.write(data)),
+      attached.onOutput((data) => this.output(data)),
       attached.onExit((exitCode) => this.exited(exitCode)),
       attached.onReattached((replay) => this.reattached(replay)),
       screen.onData((data) => this.typed(data)),
@@ -49,7 +50,8 @@ export class TerminalBuffer {
   }
 
   receiveKey(stroke: KeyStroke): boolean {
-    const bytes = terminalBytesOfKeyStroke(stroke);
+    const cursorKeyMode = this.screen.applicationCursorKeys ? "application" : "normal";
+    const bytes = terminalBytesOfKeyStroke(stroke, cursorKeyMode);
     if (bytes === undefined) return false;
     this.send(bytes);
     return true;
@@ -92,6 +94,11 @@ export class TerminalBuffer {
     this.screen.dispose();
   }
 
+  private output(data: string): void {
+    if (data) this.shownOutput = true;
+    this.screen.write(data);
+  }
+
   private typed(data: string): void {
     if (this.replaying) return;
     if (this.keys.offerTypedText(data)) return;
@@ -99,11 +106,14 @@ export class TerminalBuffer {
   }
 
   private reattached(replay: string): void {
+    const startedAgain = this.shownOutput && replay === "";
     this.screen.reset();
+    if (startedAgain) this.screen.write(newShellLine);
     this.showReplay(replay);
   }
 
   private showReplay(replay: string): void {
+    if (replay) this.shownOutput = true;
     this.replaying = true;
     this.screen.write(replay, () => {
       this.replaying = false;
@@ -122,6 +132,8 @@ export class TerminalBuffer {
 
 const muted = "\x1b[90m";
 const plain = "\x1b[0m";
+
+export const newShellLine = `${muted}[the server restarted: this is a new shell]${plain}\r\n`;
 
 export function exitLine(exitCode: number | null): string {
   const text = exitCode === null ? "[process exited]" : `[process exited with code ${exitCode}]`;

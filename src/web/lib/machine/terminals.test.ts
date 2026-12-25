@@ -256,6 +256,61 @@ describe("createTerminalClient", () => {
     expect(next.sent).toEqual([]);
   });
 
+  describe("after the shell exited", () => {
+    it("sends no input and no resize", async () => {
+      const socket = connect();
+      const terminal = await attach(socket);
+      socket.receive({ type: "terminal.exited", id: "t1", exitCode: 3 });
+      terminal.write("ls\r");
+      terminal.resize({ columns: 120, rows: 40 });
+      expect(socket.sent).toEqual([{ type: "terminal.open", id: "t1", size }]);
+    });
+
+    it("sends no input to a terminal that had exited before it was opened", async () => {
+      const socket = connect();
+      const opening = terminals.open("t1", size);
+      socket.receive({
+        type: "terminal.opened",
+        id: "t1",
+        replay: "",
+        summary: summary("t1", { running: false, exitCode: 3 }),
+      });
+      (await opening).write("ls\r");
+      expect(socket.sent).toEqual([{ type: "terminal.open", id: "t1", size }]);
+    });
+
+    it("does not tell the exit listeners again on a terminal.failed", async () => {
+      const socket = connect();
+      const terminal = await attach(socket);
+      const exits: (number | null)[] = [];
+      terminal.onExit((exitCode) => exits.push(exitCode));
+      socket.receive({ type: "terminal.exited", id: "t1", exitCode: 3 });
+      socket.receive({ type: "terminal.failed", id: "t1", reason: "The terminal has ended." });
+      expect(exits).toEqual([3]);
+    });
+  });
+
+  it("sends terminal.close for a terminal the server failed", async () => {
+    const socket = connect();
+    const terminal = await attach(socket);
+    socket.receive({ type: "terminal.failed", id: "t1", reason: "The terminal has ended." });
+    terminal.close();
+    expect(socket.lastSent()).toEqual({ type: "terminal.close", id: "t1" });
+  });
+
+  it("does not close a newer terminal of the same id when an old one is closed again", async () => {
+    const socket = connect();
+    const old = await attach(socket);
+    old.close();
+    const newer = await attach(socket);
+    old.close();
+    const output: string[] = [];
+    newer.onOutput((data) => output.push(data));
+    socket.receive({ type: "terminal.output", id: "t1", data: "still here" });
+    expect(socket.sent.filter((message) => message.type === "terminal.close")).toHaveLength(1);
+    expect(output).toEqual(["still here"]);
+  });
+
   describe.each(["detach", "close"] as const)("%s", (leave) => {
     it(`sends terminal.${leave}, stops the listeners and forgets the terminal`, async () => {
       const socket = connect();

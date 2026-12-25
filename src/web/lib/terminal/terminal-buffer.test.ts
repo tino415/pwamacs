@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FakeEditor } from "./fake-editor";
 import { FakeScreen } from "./fake-screen";
 import { FakeAttachedTerminal } from "./fake-terminals";
-import { exitLine, TerminalBuffer } from "./terminal-buffer.svelte";
+import { exitLine, newShellLine, TerminalBuffer } from "./terminal-buffer.svelte";
 
 const size = { columns: 80, rows: 24 };
 
@@ -33,6 +33,20 @@ describe("TerminalBuffer", () => {
     attached.emitReattached("fresh replay");
     expect(screen.resets).toBe(1);
     expect(screen.written).toBe("fresh replay");
+  });
+
+  it("says the shell is new when the server re-attaches with none of the output already shown", () => {
+    const { attached, screen } = setup("$ ");
+    attached.emitReattached("");
+    expect(screen.written).toBe(newShellLine);
+    attached.emitOutput("~ $ ");
+    expect(screen.written).toBe(newShellLine + "~ $ ");
+  });
+
+  it("does not call a shell new that had shown nothing yet", () => {
+    const { attached, screen } = setup("");
+    attached.emitReattached("");
+    expect(screen.written).toBe("");
   });
 
   it("writes a muted exit line and keeps the exit code", () => {
@@ -108,5 +122,14 @@ describe("TerminalBuffer", () => {
     expect(content.receiveKey("s-a")).toBe(false);
     expect(content.receiveKey("C-S-a")).toBe(false);
     expect(attached.writes).toEqual(["\x03", "\x1b[A", "\x1b", "\x1bb", "\t"]);
+  });
+
+  it("sends the cursor keys of application cursor mode when the program asked for it", () => {
+    const { attached, screen, content } = setup();
+    screen.applicationCursorKeys = true;
+    content.receiveKey("<up>");
+    content.receiveKey("<home>");
+    content.receiveKey("C-<left>");
+    expect(attached.writes).toEqual(["\x1bOA", "\x1bOH", "\x1b[1;5D"]);
   });
 });

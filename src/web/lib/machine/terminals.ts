@@ -166,6 +166,7 @@ class Terminal implements AttachedTerminal {
   private readonly exitListeners = new Set<(exitCode: number | null) => void>();
   private readonly reattachedListeners = new Set<(replay: string) => void>();
   private forgotten = false;
+  private left = false;
 
   constructor(
     readonly id: string,
@@ -189,19 +190,20 @@ class Terminal implements AttachedTerminal {
   }
 
   write(data: string): void {
-    if (this.forgotten) return;
+    if (!this.takesInput) return;
     for (const piece of inputPieces(data)) {
       this.connection.send({ type: "terminal.input", id: this.id, data: piece });
     }
   }
 
   resize(size: TerminalSize): void {
-    if (this.forgotten) return;
+    if (!this.takesInput) return;
     this.size = size;
     this.connection.send({ type: "terminal.resize", id: this.id, size });
   }
 
   detach(): void {
+    if (this.forgotten) return;
     this.leave({ type: "terminal.detach", id: this.id });
   }
 
@@ -229,18 +231,25 @@ class Terminal implements AttachedTerminal {
   }
 
   failed(): void {
+    const wasRunning = this.summary.running;
     this.summary = { ...this.summary, running: false };
-    for (const listener of this.exitListeners) listener(null);
+    if (wasRunning) for (const listener of this.exitListeners) listener(null);
     this.stopListening();
   }
 
+  private get takesInput(): boolean {
+    return !this.forgotten && this.summary.running;
+  }
+
   private leave(message: ClientMessage): void {
-    if (this.forgotten) return;
+    if (this.left) return;
+    this.left = true;
     this.connection.send(message);
     this.stopListening();
   }
 
   private stopListening(): void {
+    if (this.forgotten) return;
     this.forgotten = true;
     this.outputListeners.clear();
     this.exitListeners.clear();

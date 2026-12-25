@@ -3,6 +3,7 @@ import type { TerminalScreen } from "./screen";
 
 export class FakeScreen implements TerminalScreen {
   bracketedPaste = false;
+  applicationCursorKeys = false;
   written = "";
   resets = 0;
   clears = 0;

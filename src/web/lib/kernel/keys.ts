@@ -72,9 +72,16 @@ export function withModifiers(stroke: KeyStroke, modifiers: StickyModifiers): Ke
   );
 }
 
-export function terminalBytesOfKeyStroke(stroke: KeyStroke): string | undefined {
+export type CursorKeyMode = "normal" | "application";
+
+export function terminalBytesOfKeyStroke(
+  stroke: KeyStroke,
+  cursorKeyMode: CursorKeyMode = "normal",
+): string | undefined {
   const parts = parseKeyStroke(stroke);
   if (parts.super) return undefined;
+  const cursorKey = cursorKeyFinals[parts.base];
+  if (cursorKey !== undefined) return cursorKeyBytes(cursorKey, parts, cursorKeyMode);
   if (parts.meta) {
     const rest = terminalBytesOfParts({ ...parts, meta: false });
     return rest === undefined ? undefined : "\x1b" + rest;
@@ -250,12 +257,6 @@ const namedKeyBytes: Record<string, string> = {
   SPC: " ",
   ESC: "\x1b",
   DEL: "\x7f",
-  "<up>": "\x1b[A",
-  "<down>": "\x1b[B",
-  "<right>": "\x1b[C",
-  "<left>": "\x1b[D",
-  "<home>": "\x1b[H",
-  "<end>": "\x1b[F",
   "<prior>": "\x1b[5~",
   "<next>": "\x1b[6~",
   "<delete>": "\x1b[3~",
@@ -278,6 +279,21 @@ function terminalBytesOfParts(parts: StrokeParts): string | undefined {
   if (parts.control) return parts.shift ? undefined : controlBytes(parts.base);
   if (parts.shift) return parts.base === "TAB" ? "\x1b[Z" : undefined;
   return namedKeyBytes[parts.base] ?? (isNamedKey(parts.base) ? undefined : parts.base);
+}
+
+const cursorKeyFinals: Record<string, string> = {
+  "<up>": "A",
+  "<down>": "B",
+  "<right>": "C",
+  "<left>": "D",
+  "<home>": "H",
+  "<end>": "F",
+};
+
+function cursorKeyBytes(final: string, parts: StrokeParts, mode: CursorKeyMode): string {
+  const modifier = 1 + (parts.shift ? 1 : 0) + (parts.meta ? 2 : 0) + (parts.control ? 4 : 0);
+  if (modifier > 1) return `\x1b[1;${modifier}${final}`;
+  return mode === "application" ? `\x1bO${final}` : `\x1b[${final}`;
 }
 
 function controlBytes(base: string): string | undefined {

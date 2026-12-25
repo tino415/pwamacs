@@ -32,6 +32,10 @@ class XtermScreen implements TerminalScreen {
     return this.terminal.modes.bracketedPasteMode;
   }
 
+  get applicationCursorKeys(): boolean {
+    return this.terminal.modes.applicationCursorKeysMode;
+  }
+
   write(data: string, written?: () => void): void {
     this.terminal.write(data, written);
   }

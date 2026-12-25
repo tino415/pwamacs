@@ -2,6 +2,7 @@ import type { TerminalSize } from "../../../shared/protocol";
 
 export interface TerminalScreen {
   readonly bracketedPaste: boolean;
+  readonly applicationCursorKeys: boolean;
   write(data: string, written?: () => void): void;
   reset(): void;
   clear(): void;

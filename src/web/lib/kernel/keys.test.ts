@@ -186,19 +186,46 @@ describe("terminalBytesOfKeyStroke", () => {
     ["M-x", "\x1bx"],
     ["M-<", "\x1b<"],
     ["C-M-f", "\x1b\x06"],
-    ["M-<up>", "\x1b\x1b[A"],
+    ["M-<up>", "\x1b[1;3A"],
+    ["S-<left>", "\x1b[1;2D"],
+    ["C-<up>", "\x1b[1;5A"],
+    ["C-<right>", "\x1b[1;5C"],
+    ["C-<down>", "\x1b[1;5B"],
+    ["S-<home>", "\x1b[1;2H"],
+    ["C-<end>", "\x1b[1;5F"],
+    ["M-S-<up>", "\x1b[1;4A"],
+    ["C-S-<left>", "\x1b[1;6D"],
+    ["C-M-<right>", "\x1b[1;7C"],
+    ["C-M-S-<down>", "\x1b[1;8B"],
     ["a", "a"],
     ["A", "A"],
     ["é", "é"],
     ["SPC", " "],
     ["C-1", undefined],
     ["C-S-a", undefined],
-    ["C-<up>", undefined],
-    ["S-<left>", undefined],
+    ["s-<up>", undefined],
     ["s-a", undefined],
     ["M-s-a", undefined],
   ])("sends %j", (stroke, expected) => {
     expect(terminalBytesOfKeyStroke(stroke)).toBe(expected);
+  });
+});
+
+describe("terminalBytesOfKeyStroke in application cursor mode", () => {
+  it.each<[string, string | undefined]>([
+    ["<up>", "\x1bOA"],
+    ["<down>", "\x1bOB"],
+    ["<right>", "\x1bOC"],
+    ["<left>", "\x1bOD"],
+    ["<home>", "\x1bOH"],
+    ["<end>", "\x1bOF"],
+    ["M-<up>", "\x1b[1;3A"],
+    ["C-<left>", "\x1b[1;5D"],
+    ["<prior>", "\x1b[5~"],
+    ["RET", "\r"],
+    ["a", "a"],
+  ])("sends %j", (stroke, expected) => {
+    expect(terminalBytesOfKeyStroke(stroke, "application")).toBe(expected);
   });
 });
 
