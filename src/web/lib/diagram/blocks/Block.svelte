@@ -85,7 +85,7 @@
     background: var(--color-surface);
   }
 
-  :global(.block) + .block {
+  :global(.stack) > :global(.block) + .block {
     border-top-width: 0;
   }
 

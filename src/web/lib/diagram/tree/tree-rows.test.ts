@@ -149,4 +149,46 @@ describe("the rows of the tree", () => {
       ["section", 2, "otherwise"],
     ]);
   });
+
+  it("ends the raw rows of a dotted list with its tail", () => {
+    const items = itemsOf("(defvar pairs '((a . b) (1 . (2 3))))", (name) =>
+      name === "defvar" ? SPECIAL_FORM : undefined,
+    );
+    expect(summary(treeRows(items, {}))).toEqual([
+      ["step", 0, "defvar"],
+      ["raw", 1, "pairs"],
+      ["raw", 1, "'((a . b) (1 . (2 3)))"],
+    ]);
+    const quoted = itemsOf("(defvar pairs ((a . b) (1 . (2 3))))", (name) =>
+      name === "defvar" ? SPECIAL_FORM : undefined,
+    );
+    expect(summary(treeRows(quoted, {}))).toEqual([
+      ["step", 0, "defvar"],
+      ["raw", 1, "pairs"],
+      ["raw", 1, "( )"],
+      ["raw", 2, "a"],
+      ["raw", 3, ". b"],
+      ["raw", 2, "( )"],
+      ["raw", 3, "1"],
+      ["raw", 3, ". ( )"],
+      ["raw", 4, "2"],
+      ["raw", 4, "3"],
+    ]);
+  });
+
+  it("puts a call with no arguments in parentheses, apart from a symbol", () => {
+    const rows = treeRows(itemsOf("(defun f ()\n  (setq x (point))\n  (setq y point))"), {});
+    expect(rows.filter((row) => row.kind === "slot").map((row) => row.text)).toEqual([
+      "x = (point)",
+      "y = point",
+    ]);
+    const raw = itemsOf("(defvar here (point))", (name) =>
+      name === "defvar" ? SPECIAL_FORM : undefined,
+    );
+    expect(summary(treeRows(raw, {}))).toEqual([
+      ["step", 0, "defvar"],
+      ["raw", 1, "here"],
+      ["raw", 1, "(point)"],
+    ]);
+  });
 });

@@ -1,4 +1,4 @@
-import type { Span, SyntaxNode } from "../../lisp";
+import type { SyntaxNode } from "../../lisp";
 import {
   spanKey,
   type Body,
@@ -14,7 +14,7 @@ import { shownSectionLabel } from "../section-label";
 export type Folded = Readonly<Record<string, boolean>>;
 
 export interface Fold {
-  span: Span;
+  key: string;
   folded: boolean;
 }
 
@@ -36,7 +36,7 @@ export type TreeRowKind = TreeRow["kind"];
 interface Outline {
   entry: Entry;
   children: Outline[];
-  foldBy?: Span;
+  foldBy?: string;
 }
 
 export function treeRows(items: DiagramItem[], folded: Folded): TreeRow[] {
@@ -50,7 +50,7 @@ export function canAddTo(body: Body): boolean {
 function flatten(outline: Outline, depth: number, folded: Folded): TreeRow[] {
   const fold =
     outline.children.length > 0 && outline.foldBy
-      ? { span: outline.foldBy, folded: folded[spanKey(outline.foldBy)] ?? false }
+      ? { key: outline.foldBy, folded: folded[outline.foldBy] ?? false }
       : undefined;
   const row: TreeRow = { ...outline.entry, depth, fold };
   if (fold?.folded) return [row];
@@ -83,7 +83,7 @@ function definitionOutline(definition: Definition): Outline {
       definition,
     },
     children: [...doc, ...parameters, ...bodyOutlines(definition.body, key, definition.name.text)],
-    foldBy: definition,
+    foldBy: spanKey(definition),
   };
 }
 
@@ -98,7 +98,7 @@ function stepOutline(step: Step): Outline {
   return {
     entry: { kind: "step", key: `step:${spanKey(step)}`, text: step.title, step },
     children: stepChildren(step),
-    foldBy: step,
+    foldBy: spanKey(step),
   };
 }
 
@@ -122,19 +122,19 @@ function sectionOutlines(step: Step, section: Section, index: number): Outline[]
     {
       entry: { kind: "section", key, text: label, step, section },
       children: contents,
-      foldBy: sectionFoldSpan(step, index),
+      foldBy: sectionFoldKey(step, index),
     },
   ];
 }
 
-function sectionFoldSpan(step: Step, index: number): Span {
-  // A section has no text of its own; a negative end keeps its key apart from every real span.
-  return { start: step.start, end: -1 - index };
+function sectionFoldKey(step: Step, index: number): string {
+  return `${spanKey(step)}:${index}`;
 }
 
 function slotOutline(slot: Slot): Outline {
   const name = slot.parameter?.name ?? slot.label;
-  const value = slot.call ? slot.call.title : slot.text;
+  const children = slot.call ? stepChildren(slot.call) : [];
+  const value = slot.call ? callText(slot.call.title, children) : slot.text;
   return {
     entry: {
       kind: "slot",
@@ -142,9 +142,13 @@ function slotOutline(slot: Slot): Outline {
       text: name ? `${name} = ${value}` : value,
       slot,
     },
-    children: slot.call ? stepChildren(slot.call) : [],
-    foldBy: slot,
+    children,
+    foldBy: spanKey(slot),
   };
+}
+
+function callText(title: string, children: Outline[]): string {
+  return children.length === 0 ? `(${title})` : title;
 }
 
 type SourceOf = (node: SyntaxNode) => string;
@@ -157,21 +161,28 @@ function rawChildren(node: SyntaxNode, source: SourceOf): Outline[] {
   if (node.kind !== "list") return [];
   const [head, ...rest] = node.children;
   const shown = head?.kind === "symbol" ? rest : node.children;
-  return shown.map((child) => rawOutline(child, source));
+  const children = shown.map((child) => rawOutline(child, source));
+  return node.dottedTail ? [...children, rawOutline(node.dottedTail, source, ". ")] : children;
 }
 
-function rawOutline(node: SyntaxNode, source: SourceOf): Outline {
+function rawOutline(node: SyntaxNode, source: SourceOf, prefix = ""): Outline {
+  const children = rawChildren(node, source);
   return {
-    entry: { kind: "raw", key: `raw:${spanKey(node)}`, text: rawText(node, source), node },
-    children: rawChildren(node, source),
-    foldBy: node,
+    entry: {
+      kind: "raw",
+      key: `raw:${spanKey(node)}`,
+      text: prefix + rawText(node, children, source),
+      node,
+    },
+    children,
+    foldBy: spanKey(node),
   };
 }
 
-function rawText(node: SyntaxNode, source: SourceOf): string {
+function rawText(node: SyntaxNode, children: Outline[], source: SourceOf): string {
   if (node.kind !== "list") return source(node);
   const head = node.children[0];
-  if (head?.kind === "symbol") return head.name;
+  if (head?.kind === "symbol") return callText(head.name, children);
   return node.children.length === 0 ? "()" : "( )";
 }
 

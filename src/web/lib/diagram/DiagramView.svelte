@@ -21,6 +21,12 @@
     const current = controller;
     return editor.lisp.onDefinitionsChanged(() => current.refresh());
   });
+
+  $effect(() => {
+    if (controller.selected === undefined) return;
+    const step = root?.querySelector<HTMLElement>('[data-testid="step"].selected');
+    step?.scrollIntoView?.({ block: "nearest" });
+  });
 </script>
 
 <div

@@ -56,7 +56,7 @@ describe("the tree", () => {
     ]);
     expect(
       screen.getAllByTestId("slot-row").map((row) => row.querySelector(".text")?.textContent),
-    ).toEqual(["condition = buffer-modified-p", 'text = "hello"']);
+    ).toEqual(["condition = (buffer-modified-p)", 'text = "hello"']);
   });
 
   it("folds a row with its triangle and unfolds it with a second tap", async () => {

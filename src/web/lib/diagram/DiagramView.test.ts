@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineDiagramCommands } from "./commands";
 import DiagramView from "./DiagramView.svelte";
 import { fakeEditor, type FakeEditor } from "./fake-editor.svelte";
+import type { DiagramStyle } from "./style";
 
 const PROGRAM = `(defcommand greet ()
   "Say hello."
@@ -11,8 +12,9 @@ const PROGRAM = `(defcommand greet ()
     (message "hello")))
 `;
 
-function setUp(source = PROGRAM): FakeEditor {
+function setUp(source = PROGRAM, style?: DiagramStyle): FakeEditor {
   const fake = fakeEditor(source);
+  fake.styles.saved = style;
   fake.editor.lisp.defineFunction({
     name: "say",
     doc: "Say a text.",
@@ -122,4 +124,37 @@ describe("the diagram view", () => {
     expect(screen.getByTestId("parse-error")).toBeTruthy();
     expect(screen.queryByTestId("blocks-items")).toBeNull();
   });
+});
+
+describe("the selected step", () => {
+  const scrolled: [string | undefined, ScrollIntoViewOptions | boolean | undefined][] = [];
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = function (
+      this: HTMLElement,
+      options?: ScrollIntoViewOptions | boolean,
+    ) {
+      scrolled.push([this.dataset.step, options]);
+    };
+  });
+
+  afterEach(() => {
+    cleanup();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+    scrolled.length = 0;
+  });
+
+  for (const style of ["flow", "blocks", "tree"] as const) {
+    it(`is scrolled into view once each time it changes, in the ${style}`, async () => {
+      const fake = setUp(PROGRAM, style);
+      await fake.editor.lisp.call("diagram-next-step", []);
+      await fake.editor.lisp.call("diagram-next-step", []);
+      await waitFor(() =>
+        expect(scrolled).toEqual([
+          ["save-buffer", { block: "nearest" }],
+          ["when", { block: "nearest" }],
+        ]),
+      );
+    });
+  }
 });

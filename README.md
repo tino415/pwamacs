@@ -43,7 +43,7 @@ minibuffer and the diagram both know how to ask for them.
 A diagram draws in one of three styles: `flow` cards, `blocks` nested as the
 parentheses are, or a `tree` outline. The variable `diagram-style` picks one
 for every diagram, as in `(setq diagram-style 'tree)` in the init file. `v` in
-a diagram goes to the next style, and `TAB` folds the selected step in the tree.
+a diagram goes to the next style, and `f` folds the selected step in the tree.
 
 ## How it works
 

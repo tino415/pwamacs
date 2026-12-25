@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Editor } from "../kernel/contract";
 import { intern } from "../lisp";
 import { defineDiagramCommands } from "./commands";
+import { spanKey } from "./diagram";
 import { diagramController } from "./diagram-controller.svelte";
 import { fakeEditor } from "./fake-editor.svelte";
 
@@ -68,17 +69,33 @@ describe("the diagram commands", () => {
     expect(fake.text.value).toBe("(defun f ()\n  (a)\n  (b))");
   });
 
-  it("folds and unfolds the selected step", async () => {
+  it("folds and unfolds the selected step in the tree", async () => {
     const fake = fakeEditor("(defun f ()\n  (when t\n    (a)))");
+    fake.styles.saved = "tree";
     defineDiagramCommands(fake.editor, fake.styles);
     const controller = diagramController(fake.editor, fake.buffer);
     await fake.editor.lisp.call("diagram-next-step", []);
-    const step = controller.selectedStep!;
+    const key = spanKey(controller.selectedStep!);
     await fake.editor.lisp.call("diagram-toggle-fold", []);
-    expect(controller.isFolded(step)).toBe(true);
+    expect(controller.isFolded(key)).toBe(true);
     await fake.editor.lisp.call("diagram-toggle-fold", []);
-    expect(controller.isFolded(step)).toBe(false);
+    expect(controller.isFolded(key)).toBe(false);
   });
+
+  for (const style of ["flow", "blocks"] as const) {
+    it(`folds nothing in the ${style}`, async () => {
+      const fake = fakeEditor("(defun f ()\n  (when t\n    (a)))");
+      fake.styles.saved = style;
+      defineDiagramCommands(fake.editor, fake.styles);
+      const controller = diagramController(fake.editor, fake.buffer);
+      await fake.editor.lisp.call("diagram-next-step", []);
+      await expect(fake.editor.lisp.call("diagram-toggle-fold", [])).rejects.toMatchObject({
+        condition: "user-error",
+        message: "Only the tree folds",
+      });
+      expect(controller.folded).toEqual({});
+    });
+  }
 });
 
 describe("the diagram style", () => {

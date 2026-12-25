@@ -5,7 +5,6 @@ import {
   readSource,
   type FunctionDescription,
   type ParameterKind,
-  type Span,
   type SyntaxTree,
 } from "../lisp";
 import type { TextContent, TextPatch } from "../text/contract";
@@ -42,8 +41,10 @@ import {
   wrapInWhen,
 } from "./step-edits";
 import { requiredParameters } from "./template";
-import { callsShownIn } from "./shown-calls";
-import { stepsInOrder, bodiesOf, definitionAround, type CallsShownAsSteps } from "./walk";
+import { carryKeys } from "./carry-keys";
+import { stepsShownIn } from "./shown-calls";
+import { canAddTo } from "./tree/tree-rows";
+import { bodiesOf, definitionAround } from "./walk";
 
 const PARAMETER_KINDS: ParameterKind[] = [
   "string",
@@ -93,7 +94,9 @@ export class DiagramController {
   }
 
   get steps(): Step[] {
-    return this.projection.ok ? stepsInOrder(this.projection.diagram, this.callsShown) : [];
+    return this.projection.ok
+      ? stepsShownIn(this.style, this.projection.diagram, this.opened, this.folded)
+      : [];
   }
 
   get selectedStep(): Step | undefined {
@@ -117,13 +120,17 @@ export class DiagramController {
     this.opened = { ...this.opened, [key]: !this.opened[key] };
   }
 
-  toggleFold(span: Span): void {
-    const key = spanKey(span);
+  toggleFold(key: string): void {
     this.folded = { ...this.folded, [key]: !this.folded[key] };
   }
 
-  isFolded(span: Span): boolean {
-    return this.folded[spanKey(span)] ?? false;
+  isFolded(key: string): boolean {
+    return this.folded[key] ?? false;
+  }
+
+  canAddBelow(step: Step): boolean {
+    const body = this.bodyHolding(step);
+    return body !== undefined && canAddTo(body);
   }
 
   showText(): void {
@@ -317,12 +324,8 @@ export class DiagramController {
     return (this.projection as Extract<Projection, { ok: true }>).diagram;
   }
 
-  private get callsShown(): CallsShownAsSteps {
-    return callsShownIn(this.style, this.opened);
-  }
-
   private bodyHolding(step: Step): Body | undefined {
-    return bodiesOf(this.diagram(), this.callsShown).find(
+    return bodiesOf(this.diagram()).find(
       (body) => body.elements === step.place.elements && body.first === step.place.first,
     );
   }
@@ -332,6 +335,8 @@ export class DiagramController {
     const position = select === "inserted" ? insertedStart(patches) : select;
     for (const patch of lastToFirst(patches))
       this.content.replace(patch.from, patch.to, patch.insert);
+    this.folded = carryKeys(this.folded, patches);
+    this.opened = carryKeys(this.opened, patches);
     this.marks = {};
     this.refresh();
     if (position !== undefined) this.select(this.steps.find((step) => step.start === position));

@@ -31,4 +31,4 @@
 (define-key diagram-mode-map "r" 'diagram-run-definition)
 (define-key diagram-mode-map "q" 'diagram-toggle)
 (define-key diagram-mode-map "v" 'diagram-cycle-style)
-(define-key diagram-mode-map "TAB" 'diagram-toggle-fold)
+(define-key diagram-mode-map "f" 'diagram-toggle-fold)

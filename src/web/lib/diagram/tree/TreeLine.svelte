@@ -41,7 +41,7 @@
   }
 
   function toggleFold(tapped: TreeRow): void {
-    if (tapped.fold) controller.toggleFold(tapped.fold.span);
+    if (tapped.fold) controller.toggleFold(tapped.fold.key);
   }
 
   function run(tapped: TreeRow): void {

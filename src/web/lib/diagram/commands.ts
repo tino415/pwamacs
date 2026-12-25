@@ -1,6 +1,7 @@
 import type { Buffer, Editor } from "../kernel/contract";
 import { intern, LispError, printValue, readSource, ReadError, type NativeFunction } from "../lisp";
 import type { TextContent } from "../text/contract";
+import { spanKey } from "./diagram";
 import { diagramController, type DiagramController } from "./diagram-controller.svelte";
 import { nextStyle } from "./style";
 import type { StyleStore } from "./style-store";
@@ -111,8 +112,11 @@ function diagramCommands(editor: Editor, styles: StyleStore): Command[] {
     {
       name: "diagram-toggle-fold",
       label: "Fold",
-      doc: "Fold the selected step, or unfold it.",
-      run: onSelected((controller, step) => controller.toggleFold(step)),
+      doc: "Fold the selected step of the tree, or unfold it.",
+      run: onSelected((controller, step) => {
+        if (controller.style !== "tree") throw new LispError("user-error", "Only the tree folds");
+        controller.toggleFold(spanKey(step));
+      }),
     },
     {
       name: "diagram-run-definition",

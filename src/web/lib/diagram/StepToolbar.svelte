@@ -37,7 +37,7 @@
   <button data-testid="step-wrap" onclick={() => act(editor, () => controller.wrapInWhen(step))}>
     Wrap in when
   </button>
-  {#if addBelow}
+  {#if addBelow && controller.canAddBelow(step)}
     <button
       data-testid="step-add-below"
       onclick={() => act(editor, () => controller.addStepAfter(step))}

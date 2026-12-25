@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
+import { defineDiagramCommands } from "../commands";
 import { diagramController } from "../diagram-controller.svelte";
 import { fakeEditor, type FakeEditor } from "../fake-editor.svelte";
 import BlocksFixture from "./BlocksFixture.svelte";
@@ -12,6 +13,8 @@ function setUp(source: string): FakeEditor {
     parameters: [{ name: "text", kind: "string" }],
     run: (value) => value,
   });
+  fake.styles.saved = "blocks";
+  defineDiagramCommands(fake.editor, fake.styles);
   render(BlocksFixture, { controller: diagramController(fake.editor, fake.buffer) });
   return fake;
 }
@@ -69,6 +72,19 @@ describe("the blocks style", () => {
     await fireEvent.click(screen.getByTestId("slot-open"));
     await waitFor(() => expect(heads()).toEqual(["say", "d"]));
     expect(heads(block("say"))).toEqual(["d"]);
+  });
+
+  it("selects a call opened four levels deep and edits it through the toolbar", async () => {
+    const fake = setUp("(defun f ()\n  (say (a (b (c (d 1))))))\n");
+    await fireEvent.click(screen.getByTestId("slot-open"));
+    await waitFor(() => expect(heads()).toEqual(["say", "d"]));
+    await select("d");
+    fake.answers.push("(d 2)");
+    await fireEvent.click(within(block("d")).getByTestId("step-edit"));
+    await waitFor(() => expect(fake.text.value).toBe("(defun f ()\n  (say (a (b (c (d 2))))))\n"));
+    expect(fake.reported).toEqual([]);
+    expect(heads()).toEqual(["say", "d"]);
+    expect(within(block("d")).getByTestId("step-edit")).toBeTruthy();
   });
 
   it("edits a plain slot into the text as the cards do", async () => {
