@@ -42,7 +42,8 @@ import {
   wrapInWhen,
 } from "./step-edits";
 import { requiredParameters } from "./template";
-import { stepsInOrder, bodiesOf, definitionAround } from "./walk";
+import { callsShownIn } from "./shown-calls";
+import { stepsInOrder, bodiesOf, definitionAround, type CallsShownAsSteps } from "./walk";
 
 const PARAMETER_KINDS: ParameterKind[] = [
   "string",
@@ -92,7 +93,7 @@ export class DiagramController {
   }
 
   get steps(): Step[] {
-    return this.projection.ok ? stepsInOrder(this.projection.diagram, this.opened) : [];
+    return this.projection.ok ? stepsInOrder(this.projection.diagram, this.callsShown) : [];
   }
 
   get selectedStep(): Step | undefined {
@@ -316,8 +317,12 @@ export class DiagramController {
     return (this.projection as Extract<Projection, { ok: true }>).diagram;
   }
 
+  private get callsShown(): CallsShownAsSteps {
+    return callsShownIn(this.style, this.opened);
+  }
+
   private bodyHolding(step: Step): Body | undefined {
-    return bodiesOf(this.diagram(), this.opened).find(
+    return bodiesOf(this.diagram(), this.callsShown).find(
       (body) => body.elements === step.place.elements && body.first === step.place.first,
     );
   }

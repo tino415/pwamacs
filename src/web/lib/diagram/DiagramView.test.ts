@@ -91,8 +91,9 @@ describe("the diagram view", () => {
     const fake = setUp();
     await fake.editor.lisp.call("diagram-cycle-style", []);
     await waitFor(() => expect(screen.getByTestId("diagram").dataset.style).toBe("blocks"));
-    expect(screen.getByTestId("blocks-items")).toBeTruthy();
-    expect(screen.queryAllByTestId("definition")).toEqual([]);
+    const blocks = screen.getByTestId("blocks-items");
+    const definitions = screen.getAllByTestId("definition");
+    expect(definitions.map((each) => blocks.contains(each))).toEqual([true]);
     expect(screen.getByTestId("new-command")).toBeTruthy();
     await fake.editor.lisp.call("diagram-cycle-style", []);
     await waitFor(() => expect(screen.getByTestId("tree-items")).toBeTruthy());
