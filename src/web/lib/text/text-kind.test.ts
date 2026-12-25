@@ -4,7 +4,8 @@ import { createFakeMachine, refuse } from "./fake-machine";
 import { showPoint } from "./test-text";
 import { TextBuffer } from "./text-buffer.svelte";
 import { createTextBuffer } from "./text-buffers";
-import { receiveKey, restoreText, savedText, savedTextLimit } from "./text-kind";
+import { saveBuffer } from "./file-commands";
+import { receiveKey, restoreText, savedText, savedTextLimit, textBufferKind } from "./text-kind";
 
 describe("receiveKey", () => {
   async function bufferWith(text: string, point: number) {
@@ -98,12 +99,56 @@ describe("saved and restore", () => {
       path: "/p/a",
       point: 1,
       text: "edited",
+      modifiedMs: 2,
     });
     const content = changed!.content as TextBuffer;
     expect(content.text()).toBe("edited");
     expect(content.point).toBe(1);
     expect(changed!.modified).toBe(true);
-    expect(content.modifiedMs).toBe(3);
+    expect(content.modifiedMs).toBe(2);
+  });
+
+  it("saves restored edits against the file they were based on, so a change on disk is asked about", async () => {
+    const fake = createFakeEditor();
+    const server = createFakeMachine();
+    const buffer = await createTextBuffer(fake.editor, {
+      path: "/p/a",
+      text: "disk",
+      modifiedMs: 2,
+    });
+    (buffer.content as TextBuffer).insertAtPoint("edit ");
+    const saved = savedText(buffer);
+    fake.buffers.length = 0;
+    server.answer("/api/files/read", () => ({ path: "/p/a", text: "changed", modifiedMs: 9 }));
+    const restored = await restoreText(fake.editor, server.machine, saved);
+    server.answer("/api/files/write", refuse("changed-on-disk", "Changed."));
+    const questions: unknown[] = [];
+    fake.lispFunctions.set("y-or-n-p", (question) => {
+      questions.push(question);
+      return null;
+    });
+    await saveBuffer(
+      { editor: fake.editor, machine: server.machine },
+      {
+        editor: fake.editor,
+        buffer: restored!,
+        text: restored!.content as TextBuffer,
+      },
+    );
+    expect(server.calls.at(-1)?.request).toMatchObject({ expectedModifiedMs: 2 });
+    expect(questions).toEqual(["a changed on disk; save anyway? "]);
+    expect(fake.messages.at(-1)).toBe("Not saved");
+  });
+
+  it("tells once that a modified buffer is too large to keep over a reload", async () => {
+    const fake = createFakeEditor();
+    const server = createFakeMachine();
+    const kind = textBufferKind(fake.editor, server.machine);
+    const buffer = await createTextBuffer(fake.editor, { path: "/p/big", text: "" });
+    (buffer.content as TextBuffer).insertAtPoint("x".repeat(savedTextLimit));
+    expect(kind.saved!(buffer)).not.toHaveProperty("text");
+    kind.saved!(buffer);
+    expect(fake.messages).toEqual(["big is too large to keep its unsaved text over a reload"]);
   });
 
   it("drops a file that is gone and had no unsaved text, keeps one that had", async () => {
@@ -116,6 +161,38 @@ describe("saved and restore", () => {
     expect((kept!.content as TextBuffer).text()).toBe("draft");
     expect(kept!.modified).toBe(true);
   });
+
+  it("puts unsaved text back when the server refuses to read its file, and says why", async () => {
+    const fake = createFakeEditor();
+    const server = createFakeMachine();
+    server.answer("/api/files/read", refuse("too-large", "The file is over 4 MB."));
+    const saved = { name: "a", mode: "text-mode", path: "/p/a", point: 0, text: "draft" };
+    const kept = await restoreText(fake.editor, server.machine, { ...saved, modifiedMs: 2 });
+    expect((kept!.content as TextBuffer).text()).toBe("draft");
+    expect(kept!.modified).toBe(true);
+    expect((kept!.content as TextBuffer).modifiedMs).toBe(2);
+    expect(fake.messages).toEqual(["/p/a was not read: The file is over 4 MB."]);
+  });
+
+  it("drops a file the server refuses to read when it had no unsaved text, and says why", async () => {
+    const fake = createFakeEditor();
+    const server = createFakeMachine();
+    server.answer("/api/files/read", refuse("binary", "The file is not text."));
+    const saved = { name: "a", mode: "text-mode", path: "/p/a", point: 0 };
+    expect(await restoreText(fake.editor, server.machine, saved)).toBeUndefined();
+    expect(fake.messages).toEqual(["/p/a was not read: The file is not text."]);
+  });
+
+  it.each(["unreachable", "logged-out"] as const)(
+    "fails when the server is %s, so the session keeps the buffer for the next reload",
+    async (code) => {
+      const fake = createFakeEditor();
+      const server = createFakeMachine();
+      server.answer("/api/files/read", refuse(code, "No answer."));
+      const saved = { name: "a", mode: "text-mode", path: "/p/a", point: 0, text: "draft" };
+      await expect(restoreText(fake.editor, server.machine, saved)).rejects.toThrow("No answer.");
+    },
+  );
 
   it("restores a buffer with no file from its text", async () => {
     const fake = createFakeEditor();
