@@ -147,6 +147,8 @@ export class FakeEditor implements Editor {
 
   async restoreSession(): Promise<void> {}
 
+  keepSession(): void {}
+
   get commandNames(): string[] {
     return this.commandsRun.map((command) => command.name);
   }

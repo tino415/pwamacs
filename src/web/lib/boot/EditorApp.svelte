@@ -10,6 +10,7 @@
   import { MainState } from "../main/main-state.svelte";
   import EditorScreen from "../screen/EditorScreen.svelte";
   import { defineAppCommands } from "./app-commands";
+  import { keepSessionWhenPageLeaves } from "./keep-session";
   import { browserSessionStore } from "./session-store";
   import { startPwamacs, type Pwamacs } from "./start-pwamacs";
 
@@ -51,6 +52,10 @@
 
   $effect(() => {
     if (main.status.kind === "loggedOut") onLoggedOut();
+  });
+
+  $effect(() => {
+    if (pwamacs) return keepSessionWhenPageLeaves(pwamacs.editor);
   });
 
   $effect(() => {

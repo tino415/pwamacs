@@ -1,5 +1,7 @@
 import type { Buffer, BufferKind, SavedSession } from "./contract";
 
+export type SavedBuffer = SavedSession["buffers"][number];
+
 export function sessionOf(
   buffers: readonly Buffer[],
   current: Buffer | undefined,
@@ -20,26 +22,33 @@ export function sessionOf(
 export async function restoredBuffers(
   session: SavedSession,
   kinds: ReadonlyMap<string, BufferKind>,
-  report: (error: unknown) => void,
+  reportFailure: (entry: SavedBuffer, error: unknown) => void,
 ): Promise<(Buffer | undefined)[]> {
   const restored: (Buffer | undefined)[] = [];
   for (const entry of session.buffers) {
-    restored.push(await restoredBuffer(entry, kinds, report));
+    restored.push(await restoredBuffer(entry, kinds, reportFailure));
   }
   return restored;
 }
 
+export function nameOfSavedBuffer(entry: SavedBuffer): string {
+  const { name, path } = (entry.saved ?? {}) as { name?: unknown; path?: unknown };
+  if (typeof name === "string") return name;
+  if (typeof path === "string") return path;
+  return `a ${entry.kind} buffer`;
+}
+
 async function restoredBuffer(
-  entry: SavedSession["buffers"][number],
+  entry: SavedBuffer,
   kinds: ReadonlyMap<string, BufferKind>,
-  report: (error: unknown) => void,
+  reportFailure: (entry: SavedBuffer, error: unknown) => void,
 ): Promise<Buffer | undefined> {
   const kind = kinds.get(entry.kind);
   if (!kind?.restore) return undefined;
   try {
     return await kind.restore(entry.saved);
   } catch (error) {
-    report(error);
+    reportFailure(entry, error);
     return undefined;
   }
 }

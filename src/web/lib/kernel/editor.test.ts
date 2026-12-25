@@ -113,7 +113,7 @@ describe("the session", () => {
     expect(second.current?.name).toBe("two");
   });
 
-  it("reports a buffer that does not restore and goes on", async () => {
+  it("names a buffer that does not restore, goes on, and keeps its entry for the next reload", async () => {
     const session = new MemorySession({
       buffers: [
         { kind: "fake", saved: { name: "broken" } },
@@ -125,12 +125,44 @@ describe("the session", () => {
     const editor = createEditor({ session });
     editor.registerBufferKind(new FakeKind("fake", editor));
     await editor.restoreSession();
-    expect(editor.messages).toEqual(["cannot restore broken"]);
+    expect(editor.messages).toEqual(["broken did not come back: cannot restore broken"]);
     expect(editor.current?.name).toBe("fine");
     expect(session.session).toEqual({
-      buffers: [{ kind: "fake", saved: { name: "fine" } }],
+      buffers: [
+        { kind: "fake", saved: { name: "fine" } },
+        { kind: "fake", saved: { name: "broken" } },
+      ],
       current: 0,
     });
+  });
+
+  it("keeps the entry of a buffer that did not restore through later saves", async () => {
+    const session = new MemorySession({
+      buffers: [{ kind: "fake", saved: { name: "broken" } }],
+      current: 0,
+    });
+    const editor = createEditor({ session });
+    editor.registerBufferKind(new FakeKind("fake", editor));
+    await editor.restoreSession();
+    editor.createBuffer({ kind: "fake", name: "new", mode: "m", content: null });
+    expect(session.session).toEqual({
+      buffers: [
+        { kind: "fake", saved: { name: "new" } },
+        { kind: "fake", saved: { name: "broken" } },
+      ],
+      current: -1,
+    });
+  });
+
+  it("saves the session when asked to keep it, as the page does when it is hidden", async () => {
+    const session = new MemorySession();
+    const editor = createEditor({ session });
+    let name = "before";
+    editor.registerBufferKind({ kind: "live", saved: () => ({ name }) });
+    editor.createBuffer({ kind: "live", name: "live", mode: "m", content: null });
+    name = "typed since";
+    editor.keepSession();
+    expect(session.session?.buffers).toEqual([{ kind: "live", saved: { name: "typed since" } }]);
   });
 
   it("does nothing without a saved session", async () => {

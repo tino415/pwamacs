@@ -44,6 +44,7 @@ export interface Editor {
 
   load(source: string, origin: string): Promise<void>;
   restoreSession(): Promise<void>;
+  keepSession(): void;
 }
 
 export interface Buffer {

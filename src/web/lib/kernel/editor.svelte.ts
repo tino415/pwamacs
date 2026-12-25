@@ -31,7 +31,7 @@ import { BoundedKillRing } from "./kill-ring";
 import { MinibufferSheet } from "./minibuffer.svelte";
 import { ModeTable } from "./modes.svelte";
 import { readWithDefaultReader, type ReaderEditor } from "./parameter-readers";
-import { restoredBuffers, sessionOf } from "./session";
+import { nameOfSavedBuffer, restoredBuffers, sessionOf, type SavedBuffer } from "./session";
 import { touchButtons, touchRowEntriesOf } from "./touch-row";
 
 export class KernelEditor implements Editor, ReaderEditor {
@@ -48,6 +48,7 @@ export class KernelEditor implements Editor, ReaderEditor {
   private definitionsVersion = $state(0);
   private touchRowValue = $state.raw<LispValue>(null);
   private restoring = false;
+  private unrestoredBuffers: SavedBuffer[] = [];
 
   constructor(private readonly options: EditorOptions = {}) {
     this.killRing = new BoundedKillRing(options.writeClipboard);
@@ -271,9 +272,10 @@ export class KernelEditor implements Editor, ReaderEditor {
     const session = this.options.session?.load();
     if (!session) return;
     this.restoring = true;
+    this.unrestoredBuffers = [];
     try {
-      const restored = await restoredBuffers(session, this.bufferList.kinds, (error) =>
-        this.report(error),
+      const restored = await restoredBuffers(session, this.bufferList.kinds, (entry, error) =>
+        this.keepUnrestored(entry, error),
       );
       const current = restored[session.current];
       if (current) this.bufferList.show(current);
@@ -281,6 +283,17 @@ export class KernelEditor implements Editor, ReaderEditor {
       this.restoring = false;
       this.saveSession();
     }
+  }
+
+  keepSession(): void {
+    this.saveSession();
+  }
+
+  private keepUnrestored(entry: SavedBuffer, error: unknown): void {
+    this.unrestoredBuffers.push(entry);
+    const failure = failureOf(error);
+    const reason = failure.kind === "quit" ? "Quit" : failure.text;
+    this.echoArea.message(`${nameOfSavedBuffer(entry)} did not come back: ${reason}`);
   }
 
   private async readArgument(parameter: Parameter): Promise<LispValue> {
@@ -294,7 +307,9 @@ export class KernelEditor implements Editor, ReaderEditor {
     const store = this.options.session;
     if (!store || this.restoring) return;
     try {
-      store.save(sessionOf(this.buffers, this.current, this.bufferList.kinds));
+      const session = sessionOf(this.buffers, this.current, this.bufferList.kinds);
+      session.buffers.push(...this.unrestoredBuffers);
+      store.save(session);
     } catch (error) {
       this.report(error);
     }
