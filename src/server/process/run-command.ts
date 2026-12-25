@@ -34,7 +34,7 @@ export async function runCommand(command: Command): Promise<ProcessResult> {
 function started({ argv, cwd }: Command): Promise<ChildProcess> {
   const [file, ...args] = argv;
   return new Promise((resolve, reject) => {
-    const child = spawn(file!, args, { cwd, shell: false, stdio: "pipe" });
+    const child = spawn(file!, args, { cwd, shell: false, stdio: "pipe", detached: true });
     child.once("spawn", () => resolve(child));
     child.once("error", (error) =>
       reject(new ApiFailure(400, "not-found", `${file} could not be started: ${error.message}`)),
@@ -63,18 +63,30 @@ class Timeout {
   expired = false;
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
 
-  constructor(child: ChildProcess, timeoutMs: number) {
+  constructor(
+    private readonly child: ChildProcess,
+    timeoutMs: number,
+  ) {
     this.timers.push(
       setTimeout(() => {
         this.expired = true;
-        child.kill("SIGTERM");
-        this.timers.push(setTimeout(() => child.kill("SIGKILL"), killGraceMs));
+        this.signalTheGroup("SIGTERM");
+        this.timers.push(setTimeout(() => this.signalTheGroup("SIGKILL"), killGraceMs));
       }, timeoutMs),
     );
   }
 
   clear(): void {
     for (const timer of this.timers) clearTimeout(timer);
+    if (this.expired) this.signalTheGroup("SIGKILL");
+  }
+
+  private signalTheGroup(signal: NodeJS.Signals): void {
+    try {
+      process.kill(-this.child.pid!, signal);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
   }
 }
 
