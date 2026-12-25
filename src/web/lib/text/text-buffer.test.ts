@@ -4,21 +4,35 @@ import { TextBuffer } from "./text-buffer.svelte";
 const states = ["detached", "attached"] as const;
 
 describe.each(states)("TextBuffer %s", (state) => {
-  const hosts: HTMLElement[] = [];
+  const attached: { content: TextBuffer; host: HTMLElement }[] = [];
 
   function buffer(text: string, point = 0, savedText = text): TextBuffer {
     const content = new TextBuffer({ text, point, savedText });
     if (state === "attached") {
       const host = document.createElement("div");
       document.body.append(host);
-      hosts.push(host);
+      attached.push({ content, host });
       content.attach(host, []);
     }
     return content;
   }
 
   afterEach(() => {
-    for (const host of hosts.splice(0)) host.remove();
+    for (const { content, host } of attached.splice(0)) {
+      content.detach();
+      host.remove();
+    }
+  });
+
+  it("keeps the CRLF line endings of a file for saving, and clamps the point to the document", () => {
+    const text = buffer("ab\r\ncd\r\n", 8);
+    expect(text.point).toBe(6);
+    text.insertAtPoint("e");
+    expect(text.fileText()).toBe("ab\r\ncd\r\ne");
+  });
+
+  it("saves with LF when a file mixes CRLF and bare LF", () => {
+    expect(buffer("a\r\nb\nc").fileText()).toBe("a\nb\nc");
   });
 
   it("replaces text and grows its version with every change", () => {

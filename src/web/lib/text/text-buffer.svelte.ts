@@ -21,6 +21,8 @@ export interface TextBufferOptions {
   modifiedMs?: number;
 }
 
+export type LineEnding = "\r\n" | "\n";
+
 export type LastAction = { kind: "kill" } | { kind: "yank"; from: number; to: number };
 
 export interface Region {
@@ -34,6 +36,7 @@ export class TextBuffer implements TextContent {
   markActive = $state(false);
   modifiedMs: number | undefined;
   lastAction: LastAction | undefined;
+  readonly lineEnding: LineEnding;
 
   private detachedState: EditorState;
   private view: EditorView | undefined;
@@ -46,9 +49,11 @@ export class TextBuffer implements TextContent {
 
   constructor(options: TextBufferOptions = {}) {
     const text = options.text ?? "";
+    const doc = EditorState.create({ doc: text }).doc;
+    this.lineEnding = lineEndingOf(text);
     this.detachedState = EditorState.create({
-      doc: text,
-      selection: EditorSelection.cursor(Math.min(options.point ?? 0, text.length)),
+      doc,
+      selection: EditorSelection.cursor(Math.min(options.point ?? 0, doc.length)),
       extensions: [
         history(),
         searchHighlighting(),
@@ -112,6 +117,10 @@ export class TextBuffer implements TextContent {
 
   text(): string {
     return this.state.doc.toString();
+  }
+
+  fileText(): string {
+    return this.state.doc.sliceString(0, undefined, this.lineEnding);
   }
 
   slice(from: number, to: number): string {
@@ -262,4 +271,10 @@ export class TextBuffer implements TextContent {
     this.modified = modified;
     for (const listener of this.modifiedListeners) listener(modified);
   }
+}
+
+function lineEndingOf(text: string): LineEnding {
+  const hasCrlf = text.includes("\r\n");
+  const hasBareLf = /(^|[^\r])\n/.test(text);
+  return hasCrlf && !hasBareLf ? "\r\n" : "\n";
 }
