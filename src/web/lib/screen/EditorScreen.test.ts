@@ -49,6 +49,118 @@ describe("EditorScreen", () => {
     expect(editor.keys.keyboardPresses).toEqual(["a"]);
   });
 
+  describe("a focused control", () => {
+    function inputOnPage(tag: "input" | "textarea" | "select") {
+      const control = document.createElement(tag);
+      document.body.append(control);
+      return control;
+    }
+
+    it.each(["input", "textarea", "select"] as const)(
+      "keeps plain and shifted keys typed into a %s",
+      (tag) => {
+        const { editor } = renderScreen();
+        editor.keys.keyboardOutcome = "handled";
+        const control = inputOnPage(tag);
+        expect(keyDownWasPrevented(control, { key: "q", code: "KeyQ" })).toBe(false);
+        expect(keyDownWasPrevented(control, { key: "N", code: "KeyN", shiftKey: true })).toBe(
+          false,
+        );
+        expect(editor.keys.keyboardPresses).toEqual([]);
+        control.remove();
+      },
+    );
+
+    it("keeps plain keys typed into an input inside the buffer view, as a list's filter", () => {
+      const { editor, showProbe } = renderScreen();
+      showProbe();
+      editor.keys.keyboardOutcome = "handled";
+      const filter = document.createElement("input");
+      filter.type = "search";
+      screen.getByTestId("buffer-host").append(filter);
+      expect(keyDownWasPrevented(filter, { key: "q", code: "KeyQ" })).toBe(false);
+      expect(editor.keys.keyboardPresses).toEqual([]);
+    });
+
+    it("gives Enter typed into a one-line input to the keymaps, as a list's filter", () => {
+      const { editor, showProbe } = renderScreen();
+      showProbe();
+      editor.keys.keyboardOutcome = "handled";
+      const filter = document.createElement("input");
+      filter.type = "search";
+      screen.getByTestId("buffer-host").append(filter);
+      expect(keyDownWasPrevented(filter, { key: "Enter", code: "Enter" })).toBe(true);
+      expect(editor.keys.keyboardPresses).toEqual(["RET"]);
+    });
+
+    it("keeps Enter typed into a textarea", () => {
+      const { editor } = renderScreen();
+      editor.keys.keyboardOutcome = "handled";
+      const control = inputOnPage("textarea");
+      expect(keyDownWasPrevented(control, { key: "Enter", code: "Enter" })).toBe(false);
+      expect(editor.keys.keyboardPresses).toEqual([]);
+      control.remove();
+    });
+
+    it("gives a plain key typed into an input to the keymaps while a prefix waits", () => {
+      const { editor } = renderScreen();
+      editor.keys.openPrefix(["C-x"], []);
+      flushSync();
+      editor.keys.keyboardOutcome = "handled";
+      const control = inputOnPage("textarea");
+      expect(keyDownWasPrevented(control, { key: "b", code: "KeyB" })).toBe(true);
+      expect(editor.keys.keyboardPresses).toEqual(["b"]);
+      control.remove();
+    });
+
+    it("gives chords typed into an input to the keymaps", () => {
+      const { editor } = renderScreen();
+      editor.keys.keyboardOutcome = "handled";
+      const control = inputOnPage("input");
+      expect(keyDownWasPrevented(control, { key: "g", code: "KeyG", ctrlKey: true })).toBe(true);
+      expect(keyDownWasPrevented(control, { key: "x", code: "KeyX", altKey: true })).toBe(true);
+      expect(editor.keys.keyboardPresses).toEqual(["C-g", "M-x"]);
+      control.remove();
+    });
+
+    it("gives keys typed into the minibuffer's input to the keymaps", () => {
+      const { editor } = renderScreen();
+      editor.minibuffer.open("M-x ");
+      flushSync();
+      editor.keys.keyboardOutcome = "handled";
+      const input = screen.getByTestId("minibuffer-input");
+      expect(keyDownWasPrevented(input, { key: "Enter", code: "Enter" })).toBe(true);
+      expect(editor.keys.keyboardPresses).toEqual(["RET"]);
+    });
+
+    it("lets Enter and Space press a focused button", () => {
+      const { editor } = renderScreen();
+      editor.keys.keyboardOutcome = "handled";
+      const menu = screen.getByRole("button", { name: "Menu" });
+      expect(keyDownWasPrevented(menu, { key: "Enter", code: "Enter" })).toBe(false);
+      expect(keyDownWasPrevented(menu, { key: " ", code: "Space" })).toBe(false);
+      expect(editor.keys.keyboardPresses).toEqual([]);
+    });
+
+    it("gives other keys on a focused button to the keymaps", () => {
+      const { editor } = renderScreen();
+      editor.keys.keyboardOutcome = "handled";
+      const menu = screen.getByRole("button", { name: "Menu" });
+      expect(keyDownWasPrevented(menu, { key: "q", code: "KeyQ" })).toBe(true);
+      expect(editor.keys.keyboardPresses).toEqual(["q"]);
+    });
+
+    it("gives Enter on a button inside the buffer view to the keymaps", () => {
+      const { editor, showProbe } = renderScreen();
+      showProbe();
+      editor.keys.keyboardOutcome = "handled";
+      const button = document.createElement("button");
+      screen.getByTestId("buffer-host").append(button);
+      expect(keyDownWasPrevented(button, { key: "Enter", code: "Enter" })).toBe(true);
+      expect(editor.keys.keyboardPresses).toEqual(["RET"]);
+    });
+  });
+
   it("opens the prefix sheet while keys are pending", () => {
     const { editor } = renderScreen();
     editor.keys.openPrefix(["C-x"], [{ key: "C-s", label: "Save", isPrefix: false }]);

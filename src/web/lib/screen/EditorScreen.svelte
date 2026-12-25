@@ -9,6 +9,7 @@
   import MinibufferSheet from "./MinibufferSheet.svelte";
   import PrefixSheet from "./PrefixSheet.svelte";
   import TopBar from "./TopBar.svelte";
+  import { belongsToFocusedControl } from "./keyboard-target";
   import { followVisualViewport } from "./visual-viewport";
 
   interface Props {
@@ -40,6 +41,7 @@
 
   function pressKey(event: KeyboardEvent) {
     touched = true;
+    if (editor.keys.pending.length === 0 && belongsToFocusedControl(event)) return;
     const stroke = keyStrokeOfEvent(event);
     if (stroke === undefined) return;
     if (editor.keys.pressFromKeyboard(stroke) !== "handled") return;
