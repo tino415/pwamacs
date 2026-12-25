@@ -11,6 +11,7 @@ export const maxTerminals = 16;
 
 export class Terminals {
   private readonly terminals = new Map<string, Terminal>();
+  private readonly departedClients = new WeakSet<SocketClient>();
 
   constructor(
     private readonly account: Account,
@@ -21,6 +22,7 @@ export class Terminals {
     if (this.terminals.has(request.id)) return this.reattach(client, request);
     const failure = await this.startFailure(request);
     if (failure) return fail(client, request.id, failure);
+    if (this.departedClients.has(client)) return;
     if (this.terminals.has(request.id)) return this.reattach(client, request);
     this.start(client, request);
   }
@@ -40,6 +42,7 @@ export class Terminals {
   }
 
   detachEverywhere(client: SocketClient): void {
+    this.departedClients.add(client);
     for (const terminal of this.terminals.values()) terminal.detach(client);
   }
 
@@ -67,6 +70,7 @@ export class Terminals {
     const terminal = this.terminals.get(id)!;
     terminal.resize(size);
     const summary = await terminal.currentSummary();
+    if (this.departedClients.has(client)) return;
     if (this.terminals.get(id) !== terminal) return fail(client, id, "The terminal was closed.");
     const replay = terminal.attach(client);
     client.send({ type: "terminal.opened", id, replay, summary });
