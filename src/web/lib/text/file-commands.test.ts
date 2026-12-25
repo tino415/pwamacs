@@ -43,6 +43,26 @@ describe("find-file", () => {
     expect(fake.editor.current!.path).toBe("/p/b");
   });
 
+  it("expands ~ to the home folder of the machine", async () => {
+    const { fake, server, context } = setup();
+    server.answer("/api/machine", () => ({ home: "/home/u", user: "u", host: "h", shell: "sh" }));
+    server.answer("/api/files/read", () => ({
+      path: "/home/u/notes.org",
+      text: "",
+      modifiedMs: 1,
+    }));
+    await findFile(context, "~/notes.org");
+    expect(fake.editor.current!.path).toBe("/home/u/notes.org");
+  });
+
+  it("shows the buffer visiting a file reached through ..", async () => {
+    const { fake, server, context } = setup();
+    server.answer("/api/files/read", () => ({ path: "/p/a", text: "", modifiedMs: 1 }));
+    await findFile(context, "/p/a");
+    await findFile(context, "/p/q/../a");
+    expect(fake.buffers).toHaveLength(1);
+  });
+
   it("opens an empty buffer visiting a path that does not exist", async () => {
     const { fake, server, context } = setup();
     server.answer("/api/files/read", refuse("not-found", "The path does not exist."));
@@ -179,6 +199,36 @@ describe("write-file and revert-buffer", () => {
     await writeFile(context, target, "/q/b.py");
     expect(target.buffer).toMatchObject({ path: "/q/b.py", name: "b.py", mode: "python-mode" });
     expect(target.buffer.directory).toBe("/q");
+  });
+
+  it("writes to a path under ~, normalised", async () => {
+    const { fake, server, context } = setup();
+    server.answer("/api/files/read", () => ({ path: "/p/a.txt", text: "x", modifiedMs: 1 }));
+    await findFile(context, "/p/a.txt");
+    const target = currentTextTarget(fake.editor);
+    server.answer("/api/machine", () => ({ home: "/home/u", user: "u", host: "h", shell: "sh" }));
+    server.answer("/api/files/write", () => ({ path: "/home/u/b.txt", modifiedMs: 4 }));
+    await writeFile(context, target, "~/q/../b.txt");
+    expect(target.buffer.path).toBe("/home/u/b.txt");
+  });
+
+  it("saves a CRLF file with its CRLF line endings", async () => {
+    const { fake, server, context } = setup();
+    server.answer("/api/files/read", () => ({
+      path: "/p/w.txt",
+      text: "a\r\nb\r\n",
+      modifiedMs: 1,
+    }));
+    await findFile(context, "/p/w.txt");
+    const target = currentTextTarget(fake.editor);
+    target.text.insertAtPoint("x");
+    server.answer("/api/files/write", () => ({ path: "/p/w.txt", modifiedMs: 2 }));
+    await saveBuffer(context, target);
+    expect(server.calls.at(-1)?.request).toEqual({
+      path: "/p/w.txt",
+      text: "xa\r\nb\r\n",
+      expectedModifiedMs: 1,
+    });
   });
 
   it("reverts to the file on disk", async () => {

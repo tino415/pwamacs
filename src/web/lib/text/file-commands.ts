@@ -2,7 +2,9 @@ import type { ExpectedOnDisk, FileContent, WrittenFile } from "../../../shared/p
 import type { Buffer, Editor } from "../kernel/contract";
 import { isTruthy } from "../lisp/values";
 import { MachineError, type MachineClient } from "../machine/client";
-import { baseName, joinPath, parentOf } from "../machine/paths";
+import { expandFileName } from "../files/file-paths";
+import { homeFolderOf } from "../files/home-folder";
+import { baseName, parentOf } from "../machine/paths";
 import { languageOfPath } from "./languages";
 import { createTextBuffer, loadLanguage } from "./text-buffers";
 import { userError, type TextTarget } from "./target";
@@ -16,7 +18,7 @@ export const scratchName = "*scratch*";
 
 export async function findFile(context: FileContext, path: string): Promise<void> {
   const { editor } = context;
-  const absolute = resolvePath(editor, path);
+  const absolute = await resolvePath(context, path);
   const open = editor.bufferVisiting(absolute);
   if (open) {
     editor.show(open);
@@ -60,8 +62,8 @@ export async function writeFile(
   target: TextTarget,
   path: string,
 ): Promise<void> {
-  const { editor, buffer, text } = target;
-  const absolute = resolvePath(editor, path);
+  const { buffer, text } = target;
+  const absolute = await resolvePath(context, path);
   const expected = absolute === buffer.path ? (text.modifiedMs ?? "absent") : "absent";
   const visited = await writeChecked(context, target, absolute, expected);
   if (!visited) return;
@@ -104,9 +106,14 @@ export async function readFile(
   }
 }
 
-export function resolvePath(editor: Editor, path: string): string {
-  if (path.startsWith("/")) return path;
-  return joinPath(editor.current?.directory ?? "/", path);
+export async function resolvePath(context: FileContext, path: string): Promise<string> {
+  const directory = context.editor.current?.directory ?? "/";
+  const home = [path, directory].some(startsAtHome) ? await homeFolderOf(context.machine)() : "/";
+  return expandFileName(path, directory, home);
+}
+
+function startsAtHome(path: string): boolean {
+  return path === "~" || path.startsWith("~/");
 }
 
 async function writeChecked(
@@ -116,7 +123,7 @@ async function writeChecked(
   expected: ExpectedOnDisk,
 ): Promise<boolean> {
   const { editor, text } = target;
-  const contents = text.text();
+  const contents = text.fileText();
   const written = await writeOrAsk(context, path, contents, expected);
   if (!written) {
     editor.message("Not saved");
