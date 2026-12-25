@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import type { BufferView, Editor } from "../kernel/contract";
   import { keyStrokeOfEvent } from "../kernel/keys";
   import BufferHost from "./BufferHost.svelte";
@@ -16,10 +16,10 @@
     views: Record<string, BufferView>;
     connection: { label: string; state: string };
     onLogOut: () => void;
-    notice?: string;
+    dock?: Snippet;
   }
 
-  let { editor, views, connection, onLogOut, notice }: Props = $props();
+  let { editor, views, connection, onLogOut, dock }: Props = $props();
 
   let host: BufferHost | undefined = $state();
   let menuOpen = $state(false);
@@ -56,9 +56,7 @@
     <div class="buffer">
       <BufferHost bind:this={host} {editor} {views} focusWhenShown={touched} />
     </div>
-    {#if notice}
-      <div class="notice" role="alert">{notice}</div>
-    {/if}
+    {@render dock?.()}
     <EchoArea {editor} />
     {#if editor.minibuffer.active}
       <MinibufferSheet {editor} active={editor.minibuffer.active} />
@@ -95,12 +93,5 @@
   .buffer {
     flex: 1 1 auto;
     min-block-size: 0;
-  }
-
-  .notice {
-    padding: var(--space-2) var(--space-3);
-    background: var(--color-raised);
-    color: var(--color-warn);
-    font-size: 0.875rem;
   }
 </style>

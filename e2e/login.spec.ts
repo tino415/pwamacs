@@ -4,11 +4,11 @@ import {
   enroll,
   expect,
   screenshot,
-  serverAnswers,
+  startScreen,
   test,
 } from "./support";
 
-test("enrolling a passkey lands on the main screen, which the server answers", async ({ page }) => {
+test("enrolling a passkey lands on the editor, which the server answers", async ({ page }) => {
   await addVirtualAuthenticator(page);
   const pong = page
     .waitForEvent("websocket")
@@ -22,7 +22,7 @@ test("enrolling a passkey lands on the main screen, which the server answers", a
 
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("pwamacs");
-  await expect(serverAnswers(page)).toBeVisible();
+  await expect(startScreen(page)).toBeVisible();
   expect(JSON.parse(await pong)).toEqual({ type: "pong" });
   await screenshot(page, "main");
 });
@@ -31,15 +31,15 @@ test("logging out and in again", async ({ page }) => {
   await addVirtualAuthenticator(page);
   await enroll(page);
 
-  await expect(page.getByText(/^Build \S+/)).toBeVisible();
-  await page.getByRole("button", { name: "Log out" }).click();
+  await page.getByTestId("menu-button").click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
 
   const logIn = page.getByRole("button", { name: "Log in with a passkey" });
   await expect(logIn).toBeVisible();
   await screenshot(page, "login");
   await logIn.click();
   await expect(connectionStatus(page)).toHaveText("Connected");
-  await expect(serverAnswers(page)).toBeVisible();
+  await expect(startScreen(page)).toBeVisible();
 });
 
 test("a wrong enroll code is refused", async ({ page }) => {

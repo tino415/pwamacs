@@ -45,11 +45,11 @@ export async function enroll(page: Page): Promise<void> {
 }
 
 export function connectionStatus(page: Page): Locator {
-  return page.getByRole("banner").getByRole("status");
+  return page.getByTestId("connection");
 }
 
-export function serverAnswers(page: Page): Locator {
-  return page.getByText("The server answers.");
+export function startScreen(page: Page): Locator {
+  return page.getByTestId("start-screen");
 }
 
 export async function screenshot(page: Page, name: string): Promise<void> {

@@ -16,7 +16,6 @@ function renderScreen() {
     views: { probe: FocusProbeView },
     connection: { label: "Connected", state: "open" },
     onLogOut,
-    notice: undefined,
   });
   const showProbe = () => {
     editor.show(editor.createBuffer({ kind: "probe", name: "p", mode: "m", content }));

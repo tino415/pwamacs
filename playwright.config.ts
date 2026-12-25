@@ -7,6 +7,7 @@ const port = 7493;
 const origin = `http://localhost:${port}`;
 
 process.env.PWAMACS_E2E_HOME ??= mkdtempSync(join(tmpdir(), "pwamacs-e2e-"));
+process.env.PWAMACS_E2E_ACCOUNT_HOME ??= mkdtempSync(join(tmpdir(), "pwamacs-e2e-account-"));
 process.env.PWAMACS_E2E_ORIGIN = origin;
 
 export default defineConfig({
@@ -33,6 +34,7 @@ export default defineConfig({
       PWAMACS_LISTEN: `127.0.0.1:${port}`,
       PWAMACS_ORIGIN: origin,
       PWAMACS_HOME: process.env.PWAMACS_E2E_HOME,
+      HOME: process.env.PWAMACS_E2E_ACCOUNT_HOME,
     },
   },
 });

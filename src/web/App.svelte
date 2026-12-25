@@ -4,7 +4,7 @@
   import { fetchAuthState } from "./lib/auth/auth-api";
   import EnrollPage from "./lib/auth/EnrollPage.svelte";
   import LoginPage from "./lib/auth/LoginPage.svelte";
-  import MainScreen from "./lib/main/MainScreen.svelte";
+  import EditorApp from "./lib/boot/EditorApp.svelte";
 
   let { buildId, update }: { buildId: string; update: AppUpdate } = $props();
 
@@ -47,5 +47,5 @@
 {:else if screen.kind === "login"}
   <LoginPage hasPasskeys={screen.hasPasskeys} onLoggedIn={enterMain} />
 {:else if screen.kind === "main"}
-  <MainScreen {buildId} {update} onLoggedOut={() => void checkLogin()} />
+  <EditorApp {buildId} {update} onLoggedOut={() => void checkLogin()} />
 {/if}

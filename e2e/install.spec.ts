@@ -1,6 +1,6 @@
 import { test as base, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { connectionStatus, expect, serverAnswers, test } from "./support";
+import { connectionStatus, expect, startScreen, test } from "./support";
 
 interface ManifestIcon {
   src: string;
@@ -53,7 +53,7 @@ test("offline, pwamacs opens from its service worker and offers a retry", async 
   await loggedIn.context().setOffline(false);
   await unreachable.getByRole("button", { name: "Retry" }).click();
   await expect(connectionStatus(loggedIn)).toHaveText("Connected");
-  await expect(serverAnswers(loggedIn)).toBeVisible();
+  await expect(startScreen(loggedIn)).toBeVisible();
   await expect(unreachable).toBeHidden();
   expect(await fetchOutcome(loggedIn, "/api/health")).toBe("answered");
 });
