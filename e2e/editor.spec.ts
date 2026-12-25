@@ -55,6 +55,15 @@ test("the diagram adds a step to a command, and the command runs", async ({ logg
   await loggedIn.getByTestId("run-definition").click();
   await expect(loggedIn.getByTestId("echo-area")).toHaveText("added by the walk");
 
+  await keyRow(loggedIn).locator('[data-command="diagram-toggle"]').click();
+  await expect(loggedIn.getByTestId("text-view").locator(".cm-line")).toHaveText([
+    "(defcommand greet ()",
+    '  "Greet."',
+    '  (message "hello")',
+    '  (message "added by the walk"))',
+    "",
+  ]);
+
   await keyRow(loggedIn).locator('[data-command="save-buffer"]').click();
   await expect(loggedIn.getByLabel("modified")).toBeHidden();
   expect(readFileSync(file, "utf8")).toBe(
