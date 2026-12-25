@@ -1,10 +1,12 @@
 <script lang="ts">
   import type { Buffer, Editor } from "../kernel/contract";
   import { act } from "./act";
+  import BlocksItems from "./blocks/BlocksItems.svelte";
   import DefinitionCard from "./DefinitionCard.svelte";
   import { spanKey } from "./diagram";
   import { diagramController } from "./diagram-controller.svelte";
   import StepCard from "./StepCard.svelte";
+  import TreeItems from "./tree/TreeItems.svelte";
 
   let { editor, buffer }: { editor: Editor; buffer: Buffer } = $props();
 
@@ -21,15 +23,27 @@
   });
 </script>
 
-<div class="diagram" bind:this={root} tabindex="-1" data-testid="diagram">
+<div
+  class="diagram"
+  bind:this={root}
+  tabindex="-1"
+  data-testid="diagram"
+  data-style={controller.style}
+>
   {#if controller.projection.ok}
-    {#each controller.projection.diagram.items as item (item.type === "definition" ? spanKey(item.definition) : spanKey(item.step))}
-      {#if item.type === "definition"}
-        <DefinitionCard {controller} definition={item.definition} />
-      {:else}
-        <div class="loose"><StepCard {controller} step={item.step} /></div>
-      {/if}
-    {/each}
+    {#if controller.style === "blocks"}
+      <BlocksItems {controller} items={controller.projection.diagram.items} />
+    {:else if controller.style === "tree"}
+      <TreeItems {controller} items={controller.projection.diagram.items} />
+    {:else}
+      {#each controller.projection.diagram.items as item (item.type === "definition" ? spanKey(item.definition) : spanKey(item.step))}
+        {#if item.type === "definition"}
+          <DefinitionCard {controller} definition={item.definition} />
+        {:else}
+          <div class="loose"><StepCard {controller} step={item.step} /></div>
+        {/if}
+      {/each}
+    {/if}
     <button
       class="new-command"
       data-testid="new-command"

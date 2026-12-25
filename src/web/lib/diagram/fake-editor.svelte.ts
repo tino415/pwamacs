@@ -2,6 +2,8 @@ import { vi } from "vitest";
 import type { Buffer, Editor } from "../kernel/contract";
 import { createInterpreter, type LispValue, type Parameter } from "../lisp";
 import type { TextContent } from "../text/contract";
+import type { DiagramStyle } from "./style";
+import type { StyleStore } from "./style-store";
 
 export class FakeText implements TextContent {
   value = $state("");
@@ -24,6 +26,18 @@ export class FakeText implements TextContent {
   redo(): void {}
 }
 
+export class MemoryStyleStore implements StyleStore {
+  saved: DiagramStyle | undefined = undefined;
+
+  load(): DiagramStyle {
+    return this.saved ?? "flow";
+  }
+
+  save(style: DiagramStyle): void {
+    this.saved = style;
+  }
+}
+
 export interface FakeEditor {
   editor: Editor;
   buffer: Buffer;
@@ -32,6 +46,7 @@ export interface FakeEditor {
   values: LispValue[];
   reported: unknown[];
   messages: string[];
+  styles: MemoryStyleStore;
   whileAsking: () => void;
 }
 
@@ -85,6 +100,7 @@ export function fakeEditor(source: string, view = "diagram"): FakeEditor {
     values,
     reported,
     messages,
+    styles: new MemoryStyleStore(),
     set whileAsking(action: () => void) {
       asking.whileAsking = action;
     },

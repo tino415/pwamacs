@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Editor } from "../kernel/contract";
+import { intern } from "../lisp";
 import { defineDiagramCommands } from "./commands";
+import { diagramController } from "./diagram-controller.svelte";
 import { fakeEditor } from "./fake-editor.svelte";
 
 function placePointAt(editor: Editor, offset: number): void {
@@ -15,7 +17,7 @@ function placePointAt(editor: Editor, offset: number): void {
 describe("the diagram commands", () => {
   it("toggles a Lisp buffer between its text and its diagram", async () => {
     const fake = fakeEditor('(message "hi")', "text");
-    defineDiagramCommands(fake.editor);
+    defineDiagramCommands(fake.editor, fake.styles);
     await fake.editor.lisp.call("diagram-toggle", []);
     expect([fake.buffer.view, fake.buffer.mode]).toEqual(["diagram", "diagram-mode"]);
     await fake.editor.lisp.call("diagram-toggle", []);
@@ -28,7 +30,7 @@ describe("the diagram commands", () => {
 
   it("evaluates the buffer and says how many forms", async () => {
     const fake = fakeEditor("(defun double (x) (* x 2))\n(defvar doubled (double 4))", "text");
-    defineDiagramCommands(fake.editor);
+    defineDiagramCommands(fake.editor, fake.styles);
     await fake.editor.lisp.call("eval-buffer", []);
     expect(fake.messages).toEqual(["Evaluated 2 forms of init.el"]);
     expect(fake.editor.lisp.variable("doubled")).toBe(8);
@@ -36,13 +38,13 @@ describe("the diagram commands", () => {
 
   it("names the line of a failure", async () => {
     const fake = fakeEditor("(+ 1 1)\n\n(no-such-function)", "text");
-    defineDiagramCommands(fake.editor);
+    defineDiagramCommands(fake.editor, fake.styles);
     await expect(fake.editor.lisp.call("eval-buffer", [])).rejects.toThrow(/line 3/);
   });
 
   it("evaluates the form around the point", async () => {
     const fake = fakeEditor("(+ 1 2)\n(+ 3 4)", "text");
-    defineDiagramCommands(fake.editor);
+    defineDiagramCommands(fake.editor, fake.styles);
     placePointAt(fake.editor, "(+ 1 2)\n(+ 3".length);
     await fake.editor.lisp.call("eval-defun", []);
     expect(fake.messages).toEqual(["7"]);
@@ -50,7 +52,7 @@ describe("the diagram commands", () => {
 
   it("evaluates the form that ends right before the point", async () => {
     const fake = fakeEditor("(+ 1 2)\n(+ 3 4)", "text");
-    defineDiagramCommands(fake.editor);
+    defineDiagramCommands(fake.editor, fake.styles);
     placePointAt(fake.editor, "(+ 1 2)".length);
     await fake.editor.lisp.call("eval-defun", []);
     expect(fake.messages).toEqual(["3"]);
@@ -58,11 +60,64 @@ describe("the diagram commands", () => {
 
   it("selects and moves steps in a diagram", async () => {
     const fake = fakeEditor("(defun f ()\n  (a)\n  (b))");
-    defineDiagramCommands(fake.editor);
+    defineDiagramCommands(fake.editor, fake.styles);
     await fake.editor.lisp.call("diagram-next-step", []);
     await fake.editor.lisp.call("diagram-move-step-down", []);
     expect(fake.text.value).toBe("(defun f ()\n  (b)\n  (a))");
     await fake.editor.lisp.call("diagram-move-step-up", []);
     expect(fake.text.value).toBe("(defun f ()\n  (a)\n  (b))");
+  });
+
+  it("folds and unfolds the selected step", async () => {
+    const fake = fakeEditor("(defun f ()\n  (when t\n    (a)))");
+    defineDiagramCommands(fake.editor, fake.styles);
+    const controller = diagramController(fake.editor, fake.buffer);
+    await fake.editor.lisp.call("diagram-next-step", []);
+    const step = controller.selectedStep!;
+    await fake.editor.lisp.call("diagram-toggle-fold", []);
+    expect(controller.isFolded(step)).toBe(true);
+    await fake.editor.lisp.call("diagram-toggle-fold", []);
+    expect(controller.isFolded(step)).toBe(false);
+  });
+});
+
+describe("the diagram style", () => {
+  it("is flow when nothing sets it", () => {
+    const fake = fakeEditor("");
+    defineDiagramCommands(fake.editor, fake.styles);
+    expect(fake.editor.lisp.variable("diagram-style")).toBe(intern("flow"));
+  });
+
+  it("starts as the stored style", () => {
+    const fake = fakeEditor("");
+    fake.styles.saved = "tree";
+    defineDiagramCommands(fake.editor, fake.styles);
+    expect(fake.editor.lisp.variable("diagram-style")).toBe(intern("tree"));
+  });
+
+  it("cycles through the styles, says the new one and stores it", async () => {
+    const fake = fakeEditor("(defun f ()\n  (a))");
+    defineDiagramCommands(fake.editor, fake.styles);
+    await fake.editor.lisp.call("diagram-cycle-style", []);
+    expect(fake.editor.lisp.variable("diagram-style")).toBe(intern("blocks"));
+    expect(fake.messages).toEqual(["Diagram style: blocks"]);
+    expect(fake.styles.saved).toBe("blocks");
+    await fake.editor.lisp.call("diagram-cycle-style", []);
+    await fake.editor.lisp.call("diagram-cycle-style", []);
+    expect(fake.editor.lisp.variable("diagram-style")).toBe(intern("flow"));
+    expect(fake.messages).toEqual([
+      "Diagram style: blocks",
+      "Diagram style: tree",
+      "Diagram style: flow",
+    ]);
+    expect(fake.styles.saved).toBe("flow");
+  });
+
+  it("cycles on from a style an evaluation set", async () => {
+    const fake = fakeEditor("");
+    defineDiagramCommands(fake.editor, fake.styles);
+    await fake.editor.lisp.evaluateSource("(setq diagram-style 'tree)", "test");
+    await fake.editor.lisp.call("diagram-cycle-style", []);
+    expect(fake.messages).toEqual(["Diagram style: flow"]);
   });
 });

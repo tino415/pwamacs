@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
+import { defineDiagramCommands } from "./commands";
 import DiagramView from "./DiagramView.svelte";
 import { fakeEditor, type FakeEditor } from "./fake-editor.svelte";
 
@@ -18,6 +19,7 @@ function setUp(source = PROGRAM): FakeEditor {
     parameters: [{ name: "text", kind: "string" }],
     run: (value) => value,
   });
+  defineDiagramCommands(fake.editor, fake.styles);
   render(DiagramView, { editor: fake.editor, buffer: fake.buffer });
   return fake;
 }
@@ -78,5 +80,39 @@ describe("the diagram view", () => {
     await fireEvent.click(screen.getByTestId("run-definition"));
     await waitFor(() => expect(screen.getByTestId("step-value").textContent).toBe('"loud"'));
     expect(fake.editor.runCommand).toHaveBeenCalledWith("shout");
+  });
+
+  it("carries the style on its root", () => {
+    setUp();
+    expect(screen.getByTestId("diagram").dataset.style).toBe("flow");
+  });
+
+  it("draws the blocks and then the tree as the style cycles", async () => {
+    const fake = setUp();
+    await fake.editor.lisp.call("diagram-cycle-style", []);
+    await waitFor(() => expect(screen.getByTestId("diagram").dataset.style).toBe("blocks"));
+    expect(screen.getByTestId("blocks-items")).toBeTruthy();
+    expect(screen.queryAllByTestId("definition")).toEqual([]);
+    expect(screen.getByTestId("new-command")).toBeTruthy();
+    await fake.editor.lisp.call("diagram-cycle-style", []);
+    await waitFor(() => expect(screen.getByTestId("tree-items")).toBeTruthy());
+    expect(screen.queryByTestId("blocks-items")).toBeNull();
+    await fake.editor.lisp.call("diagram-cycle-style", []);
+    await waitFor(() => expect(heads()).toEqual(["save-buffer", "when", "message"]));
+  });
+
+  it("follows a setq of diagram-style in an evaluation", async () => {
+    const fake = setUp();
+    await fake.editor.lisp.evaluateSource("(setq diagram-style 'tree)", "test");
+    await waitFor(() => expect(screen.getByTestId("tree-items")).toBeTruthy());
+    expect(screen.getByTestId("diagram").dataset.style).toBe("tree");
+  });
+
+  it("keeps the parse error in every style", async () => {
+    const fake = setUp("(defun f ()\n  (oops");
+    await fake.editor.lisp.evaluateSource("(setq diagram-style 'blocks)", "test");
+    await waitFor(() => expect(screen.getByTestId("diagram").dataset.style).toBe("blocks"));
+    expect(screen.getByTestId("parse-error")).toBeTruthy();
+    expect(screen.queryByTestId("blocks-items")).toBeNull();
   });
 });

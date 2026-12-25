@@ -7,7 +7,7 @@
 
 (define-mode 'diagram-mode
   :label "Diagram"
-  :touch-row '(diagram-toggle diagram-add-step diagram-new-command eval-buffer undo save-buffer))
+  :touch-row '(diagram-toggle diagram-cycle-style diagram-add-step diagram-new-command eval-buffer undo save-buffer))
 
 (add-hook 'after-init-hook 'diagram-show-restored)
 
@@ -30,3 +30,5 @@
 (define-key diagram-mode-map "M-<down>" 'diagram-move-step-down)
 (define-key diagram-mode-map "r" 'diagram-run-definition)
 (define-key diagram-mode-map "q" 'diagram-toggle)
+(define-key diagram-mode-map "v" 'diagram-cycle-style)
+(define-key diagram-mode-map "TAB" 'diagram-toggle-fold)

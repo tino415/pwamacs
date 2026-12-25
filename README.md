@@ -40,6 +40,11 @@ The config is `~/.config/pwamacs/init.lisp` on the machine, loaded at start:
 `defcommand` types its parameters, as in `((name string "Name: "))`, so the
 minibuffer and the diagram both know how to ask for them.
 
+A diagram draws in one of three styles: `flow` cards, `blocks` nested as the
+parentheses are, or a `tree` outline. The variable `diagram-style` picks one
+for every diagram, as in `(setq diagram-style 'tree)` in the init file. `v` in
+a diagram goes to the next style, and `TAB` folds the selected step in the tree.
+
 ## How it works
 
 - **Server**: a Node process that serves the page, the passkey login under

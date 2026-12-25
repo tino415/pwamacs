@@ -1,7 +1,10 @@
 import type { Buffer, Editor } from "../kernel/contract";
-import { LispError, printValue, readSource, ReadError, type NativeFunction } from "../lisp";
+import { intern, LispError, printValue, readSource, ReadError, type NativeFunction } from "../lisp";
 import type { TextContent } from "../text/contract";
 import { diagramController, type DiagramController } from "./diagram-controller.svelte";
+import { nextStyle } from "./style";
+import type { StyleStore } from "./style-store";
+import { defineStyleVariable, STYLE_VARIABLE, styleIn } from "./style-variable.svelte";
 import { lineNumberAt } from "./text-layout";
 
 export const DIAGRAM_VIEW = "diagram";
@@ -10,8 +13,9 @@ export const LISP_MODE = "lisp-mode";
 
 type Command = Omit<NativeFunction, "parameters" | "interactive" | "category">;
 
-export function defineDiagramCommands(editor: Editor): void {
-  for (const command of diagramCommands(editor)) {
+export function defineDiagramCommands(editor: Editor, styles: StyleStore): void {
+  defineStyleVariable(editor, styles);
+  for (const command of diagramCommands(editor, styles)) {
     editor.lisp.defineFunction({ ...command, parameters: [], interactive: true, category: "Lisp" });
   }
   editor.lisp.defineFunction({
@@ -23,7 +27,7 @@ export function defineDiagramCommands(editor: Editor): void {
   });
 }
 
-function diagramCommands(editor: Editor): Command[] {
+function diagramCommands(editor: Editor, styles: StyleStore): Command[] {
   const inDiagram = (act: (controller: DiagramController) => unknown) => () =>
     act(currentDiagram(editor));
   const onSelected = (
@@ -43,6 +47,12 @@ function diagramCommands(editor: Editor): Command[] {
       label: "Diagram",
       doc: "Show this Lisp buffer as a diagram, or a diagram as its text.",
       run: () => toggleDiagram(editor),
+    },
+    {
+      name: "diagram-cycle-style",
+      label: "Style",
+      doc: "Draw every diagram in the next style: flow, blocks or tree.",
+      run: () => cycleStyle(editor, styles),
     },
     {
       name: "eval-buffer",
@@ -99,6 +109,12 @@ function diagramCommands(editor: Editor): Command[] {
       run: onSelected((controller, step) => controller.moveStep(step, 1)),
     },
     {
+      name: "diagram-toggle-fold",
+      label: "Fold",
+      doc: "Fold the selected step, or unfold it.",
+      run: onSelected((controller, step) => controller.toggleFold(step)),
+    },
+    {
       name: "diagram-run-definition",
       label: "Run",
       doc: "Evaluate the buffer and run the definition holding the selected step.",
@@ -137,6 +153,13 @@ function toggleDiagram(editor: Editor): void {
     return;
   }
   throw new LispError("user-error", "Only a Lisp buffer has a diagram");
+}
+
+function cycleStyle(editor: Editor, styles: StyleStore): void {
+  const style = nextStyle(styleIn(editor));
+  editor.lisp.setVariable(STYLE_VARIABLE, intern(style));
+  styles.save(style);
+  editor.message(`Diagram style: ${style}`);
 }
 
 function showRestoredDiagrams(editor: Editor): null {

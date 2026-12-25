@@ -1,15 +1,13 @@
 <script lang="ts">
-  import { act } from "./act";
   import { spanKey, type Slot, type Step } from "./diagram";
   import type { DiagramController } from "./diagram-controller.svelte";
   import SlotChip from "./SlotChip.svelte";
   import StepCard from "./StepCard.svelte";
   import StepList from "./StepList.svelte";
-  import { canMove } from "./step-edits";
+  import StepToolbar from "./StepToolbar.svelte";
 
   let { controller, step }: { controller: DiagramController; step: Step } = $props();
 
-  const editor = $derived(controller.editor);
   const selected = $derived(controller.selected === spanKey(step));
   const mark = $derived(controller.marks[spanKey(step)]);
 
@@ -48,37 +46,7 @@
   </button>
   {@render slotRow(step.slots)}
   {#if selected}
-    <div class="bar" role="toolbar" aria-label="Step">
-      <button data-testid="step-edit" onclick={() => act(editor, () => controller.editStep(step))}>
-        Edit
-      </button>
-      <button
-        data-testid="step-up"
-        disabled={!canMove(step, -1)}
-        onclick={() => controller.moveStep(step, -1)}
-      >
-        Up
-      </button>
-      <button
-        data-testid="step-down"
-        disabled={!canMove(step, 1)}
-        onclick={() => controller.moveStep(step, 1)}
-      >
-        Down
-      </button>
-      <button
-        data-testid="step-delete"
-        onclick={() => act(editor, () => controller.deleteStep(step))}
-      >
-        Delete
-      </button>
-      <button
-        data-testid="step-wrap"
-        onclick={() => act(editor, () => controller.wrapInWhen(step))}
-      >
-        Wrap in when
-      </button>
-    </div>
+    <StepToolbar {controller} {step} />
   {/if}
   {#each step.sections as section, index (index)}
     <div class="section">
@@ -119,10 +87,6 @@
     font: inherit;
   }
 
-  button:disabled {
-    color: var(--color-muted);
-  }
-
   .head {
     display: flex;
     align-items: center;
@@ -154,8 +118,7 @@
     white-space: nowrap;
   }
 
-  .slots,
-  .bar {
+  .slots {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);

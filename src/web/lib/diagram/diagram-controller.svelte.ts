@@ -5,6 +5,7 @@ import {
   readSource,
   type FunctionDescription,
   type ParameterKind,
+  type Span,
   type SyntaxTree,
 } from "../lisp";
 import type { TextContent, TextPatch } from "../text/contract";
@@ -30,6 +31,8 @@ import { paletteCandidates } from "./palette";
 import { projectSource, type Projection } from "./project-source";
 import { replaceSlot } from "./slot-edits";
 import { slotTextFor } from "./slot-text";
+import type { DiagramStyle } from "./style";
+import { styleIn } from "./style-variable.svelte";
 import {
   canMove,
   deleteStep,
@@ -62,6 +65,7 @@ export class DiagramController {
   selected = $state<string | undefined>(undefined);
   marks = $state<Record<string, string>>({});
   opened = $state<Record<string, boolean>>({});
+  folded = $state<Record<string, boolean>>({});
   private revision = $state(0);
 
   readonly projection: Projection = $derived.by(() => {
@@ -74,6 +78,10 @@ export class DiagramController {
     readonly editor: Editor,
     readonly buffer: Buffer,
   ) {}
+
+  get style(): DiagramStyle {
+    return styleIn(this.editor);
+  }
 
   get content(): TextContent {
     return this.buffer.content as TextContent;
@@ -106,6 +114,15 @@ export class DiagramController {
   toggleOpen(slot: Slot): void {
     const key = spanKey(slot);
     this.opened = { ...this.opened, [key]: !this.opened[key] };
+  }
+
+  toggleFold(span: Span): void {
+    const key = spanKey(span);
+    this.folded = { ...this.folded, [key]: !this.folded[key] };
+  }
+
+  isFolded(span: Span): boolean {
+    return this.folded[spanKey(span)] ?? false;
   }
 
   showText(): void {
