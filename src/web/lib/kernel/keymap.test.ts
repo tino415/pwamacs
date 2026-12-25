@@ -326,3 +326,37 @@ describe("whereIs", () => {
 function formatTarget(target: { kind: "command"; command: string } | { kind: "prefix" }): string {
   return target.kind === "command" ? target.command : "prefix";
 }
+
+describe("Keymap.bindKeymap", () => {
+  function globalWithControlX() {
+    const controlX = new Keymap("ctl-x-map");
+    controlX.bind("C-f", "find-file");
+    const global = new Keymap("global-map");
+    global.bindKeymap("C-x", controlX);
+    return { global, controlX };
+  }
+
+  it("makes an existing keymap the prefix of a key", () => {
+    const { global } = globalWithControlX();
+    expect(commandOf(global.lookup(["C-x", "C-f"]))).toBe("find-file");
+  });
+
+  it("sees what is bound in that keymap later", () => {
+    const { global, controlX } = globalWithControlX();
+    controlX.bind("k", "kill-buffer");
+    expect(commandOf(global.lookup(["C-x", "k"]))).toBe("kill-buffer");
+  });
+
+  it("binds through the prefix into that keymap", () => {
+    const { global, controlX } = globalWithControlX();
+    global.bind("C-x b", "switch-to-buffer");
+    expect(commandOf(controlX.lookup(["b"]))).toBe("switch-to-buffer");
+  });
+
+  it("keeps the prefix when unbinding empties the keymap", () => {
+    const { global, controlX } = globalWithControlX();
+    global.unbind("C-x C-f");
+    controlX.bind("k", "kill-buffer");
+    expect(commandOf(global.lookup(["C-x", "k"]))).toBe("kill-buffer");
+  });
+});

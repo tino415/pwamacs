@@ -19,6 +19,7 @@ const unbound: KeyLookup = { kind: "unbound" };
 
 export class Keymap {
   private readonly bindings = new Map<KeyStroke, KeyTarget>();
+  private madeForAPrefix = false;
 
   constructor(
     readonly name: string,
@@ -26,13 +27,11 @@ export class Keymap {
   ) {}
 
   bind(keys: KeySequence | string, command: string): void {
-    const sequence = normalizedSequence(keys);
-    const last = sequence.at(-1);
-    if (last === undefined) throw new Error("Cannot bind an empty key sequence");
-    const keymap = sequence
-      .slice(0, -1)
-      .reduce<Keymap>((map, stroke) => map.ownPrefixCreatingIt(stroke), this);
-    keymap.bindings.set(last, { kind: "command", command });
+    this.setTarget(keys, { kind: "command", command });
+  }
+
+  bindKeymap(keys: KeySequence | string, keymap: Keymap): void {
+    this.setTarget(keys, { kind: "prefix", keymap });
   }
 
   unbind(keys: KeySequence | string): void {
@@ -45,7 +44,7 @@ export class Keymap {
     const own = this.bindings.get(first);
     if (own?.kind !== "prefix") return;
     own.keymap.unbind(rest);
-    if (own.keymap.bindings.size === 0) this.bindings.delete(first);
+    if (own.keymap.madeForAPrefix && own.keymap.bindings.size === 0) this.bindings.delete(first);
   }
 
   lookup(keys: KeySequence): KeyLookup {
@@ -77,10 +76,21 @@ export class Keymap {
     return unique([...this.bindings.keys(), ...(this.parent?.strokes() ?? [])]);
   }
 
+  private setTarget(keys: KeySequence | string, target: KeyTarget): void {
+    const sequence = normalizedSequence(keys);
+    const last = sequence.at(-1);
+    if (last === undefined) throw new Error("Cannot bind an empty key sequence");
+    const keymap = sequence
+      .slice(0, -1)
+      .reduce<Keymap>((map, stroke) => map.ownPrefixCreatingIt(stroke), this);
+    keymap.bindings.set(last, target);
+  }
+
   private ownPrefixCreatingIt(stroke: KeyStroke): Keymap {
     const own = this.bindings.get(stroke);
     if (own?.kind === "prefix") return own.keymap;
     const keymap = new Keymap(`${this.name} ${stroke}`);
+    keymap.madeForAPrefix = true;
     this.bindings.set(stroke, { kind: "prefix", keymap });
     return keymap;
   }
