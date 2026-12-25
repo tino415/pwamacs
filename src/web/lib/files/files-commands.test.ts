@@ -155,6 +155,45 @@ describe("files commands", () => {
     expect(machine.callsTo("/api/files/delete")).toEqual([]);
   });
 
+  it("deletes only the paths it asked about when the folder changes during the question", async () => {
+    const { fake, machine, editor, content } = await atHome();
+    machine.addFolder("/etc/src").addFile("/etc/src/keep.conf");
+    await editor.runCommand("files-mark");
+    fake.whileAsking = () => content.goTo("/etc", "src");
+    await editor.runCommand("files-delete");
+    expect(fake.questions).toEqual(["Delete the folder src/ with all it holds? "]);
+    expect(machine.callsTo("/api/files/delete")).toEqual([
+      { path: `${fakeHome}/src`, recursive: true },
+    ]);
+    expect(machine.has("/etc/src/keep.conf")).toBe(true);
+  });
+
+  it("moves only the entries it asked about when the folder changes during the question", async () => {
+    const { fake, machine, editor, content } = await atHome();
+    cursorOn(content, "big.bin");
+    await editor.runCommand("files-mark");
+    await editor.runCommand("files-mark");
+    fake.minibufferAnswers = ["~/src/"];
+    fake.whileAsking = () => content.goTo("/etc", "hosts");
+    await editor.runCommand("files-rename");
+    expect(fake.minibufferRequests[0]).toMatchObject({ prompt: "Into folder (2 files): " });
+    expect(machine.callsTo("/api/files/rename")).toEqual([
+      { from: `${fakeHome}/big.bin`, to: `${fakeHome}/src/big.bin` },
+      { from: `${fakeHome}/notes.txt`, to: `${fakeHome}/src/notes.txt` },
+    ]);
+  });
+
+  it("copies the entry it asked about when the folder changes during the question", async () => {
+    const { fake, machine, editor, content } = await atHome();
+    cursorOn(content, "notes.txt");
+    fake.minibufferAnswers = ["~/src/"];
+    fake.whileAsking = () => content.goTo("/etc", "hosts");
+    await editor.runCommand("files-copy");
+    expect(machine.callsTo("/api/files/copy")).toEqual([
+      { from: `${fakeHome}/notes.txt`, to: `${fakeHome}/src/notes.txt` },
+    ]);
+  });
+
   it("renames the file under the cursor, reading from its path", async () => {
     const { fake, machine, editor, content } = await atHome();
     cursorOn(content, "notes.txt");

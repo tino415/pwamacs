@@ -1,4 +1,3 @@
-import type { FileEntry } from "../../../shared/protocol";
 import type { NativeFunction, Parameter } from "../lisp/contract";
 import type { LispValue } from "../lisp/values";
 import { baseName, joinPath, parentOf } from "../machine/paths";
@@ -92,15 +91,15 @@ function filesCommands(workspace: FilesWorkspace): CommandSpec[] {
       name: "files-rename",
       label: "Move",
       doc: "Rename the entry under the cursor, or move the marked entries into a folder.",
-      parameters: [{ name: targetParameterName, kind: "file", prompt: "Rename to: " }],
-      run: (target) => actions.transfer("/api/files/rename", stringArgument(target)),
+      parameters: [{ name: targetParameterName, kind: "file", optional: true }],
+      run: (target) => actions.transfer(renaming, target),
     },
     {
       name: "files-copy",
       label: "Copy",
       doc: "Copy the entry under the cursor, or copy the marked entries into a folder.",
-      parameters: [{ name: targetParameterName, kind: "file", prompt: "Copy to: " }],
-      run: (target) => actions.transfer("/api/files/copy", stringArgument(target)),
+      parameters: [{ name: targetParameterName, kind: "file", optional: true }],
+      run: (target) => actions.transfer(copying, target),
     },
     {
       name: "files-make-directory",
@@ -157,6 +156,19 @@ function filesCommands(workspace: FilesWorkspace): CommandSpec[] {
   ];
 }
 
+interface Transfer {
+  route: "/api/files/rename" | "/api/files/copy";
+  prompt: string;
+}
+
+const renaming: Transfer = { route: "/api/files/rename", prompt: "Rename to: " };
+const copying: Transfer = { route: "/api/files/copy", prompt: "Copy to: " };
+
+interface TargetPath {
+  path: string;
+  folder: boolean;
+}
+
 class FileActions {
   constructor(private readonly workspace: FilesWorkspace) {}
 
@@ -178,15 +190,14 @@ class FileActions {
 
   async deleteTargets(): Promise<void> {
     const content = this.content;
-    const targets = content.targets;
-    if (targets.length === 0) throw userError("No file here.");
+    const targets = this.targetPaths(content);
     if (!(await this.confirm(deletionQuestion(targets)))) return;
     try {
-      for (const entry of targets) {
+      for (const target of targets) {
         await onMachine(
           this.workspace.machine.call("/api/files/delete", {
-            path: content.pathOf(entry),
-            recursive: isFolder(entry),
+            path: target.path,
+            recursive: target.folder,
           }),
         );
       }
@@ -195,16 +206,15 @@ class FileActions {
     }
   }
 
-  async transfer(route: "/api/files/rename" | "/api/files/copy", target: string): Promise<void> {
+  async transfer(transfer: Transfer, target: LispValue): Promise<void> {
     const content = this.content;
-    const targets = content.targets;
-    if (targets.length === 0) throw userError("No file here.");
-    const destination = await this.workspace.expand(target);
+    const targets = this.targetPaths(content);
+    const destination = await this.destinationOf(transfer, target);
     const intoFolder = targets.length > 1 || (await this.isFolder(destination));
     try {
-      for (const entry of targets) {
-        const to = intoFolder ? joinPath(destination, entry.name) : destination;
-        await onMachine(this.workspace.machine.call(route, { from: content.pathOf(entry), to }));
+      for (const { path } of targets) {
+        const to = intoFolder ? joinPath(destination, baseName(path)) : destination;
+        await onMachine(this.workspace.machine.call(transfer.route, { from: path, to }));
       }
     } finally {
       await content.refresh();
@@ -250,6 +260,23 @@ class FileActions {
     await this.workspace.openFolder(parentOf(file), baseName(file));
   }
 
+  private targetPaths(content: FilesContent): TargetPath[] {
+    const targets = content.targets;
+    if (targets.length === 0) throw userError("No file here.");
+    return targets.map((entry) => ({ path: content.pathOf(entry), folder: isFolder(entry) }));
+  }
+
+  private async destinationOf(transfer: Transfer, target: LispValue): Promise<string> {
+    const given =
+      target ??
+      (await this.editor.readParameter({
+        name: targetParameterName,
+        kind: "file",
+        prompt: transfer.prompt,
+      }));
+    return this.workspace.expand(stringArgument(given));
+  }
+
   private pathInFolder(content: FilesContent, name: string): string {
     if (name.trim() === "") throw userError("A name is needed.");
     return expandFileName(name, content.folder, content.home);
@@ -270,12 +297,12 @@ class FileActions {
   }
 }
 
-export function deletionQuestion(targets: readonly FileEntry[]): string {
-  const folders = targets.filter(isFolder).length;
+export function deletionQuestion(targets: readonly TargetPath[]): string {
+  const folders = targets.filter((target) => target.folder).length;
   if (targets.length === 1) {
-    const [entry] = targets;
-    if (folders === 1) return `Delete the folder ${entry!.name}/ with all it holds? `;
-    return `Delete ${entry!.name}? `;
+    const name = baseName(targets[0]!.path);
+    if (folders === 1) return `Delete the folder ${name}/ with all it holds? `;
+    return `Delete ${name}? `;
   }
   if (folders === 0) return `Delete ${targets.length} files? `;
   const holding = folders === 1 ? "the folder goes" : "folders go";

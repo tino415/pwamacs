@@ -32,11 +32,13 @@ export class FakeEditor {
   readonly minibufferRequests: MinibufferRequest[] = [];
   minibufferAnswers: string[] = [];
   yesOrNo = true;
+  whileAsking: () => Promise<void> = async () => undefined;
   private nextId = 1;
 
   readonly minibuffer = {
     read: async (request: MinibufferRequest): Promise<string> => {
       this.minibufferRequests.push(request);
+      await this.whileAsking();
       return this.minibufferAnswers.shift() ?? request.initial ?? "";
     },
   };
@@ -132,9 +134,16 @@ export class FakeEditor {
   private async readParameters(name: string): Promise<LispValue[]> {
     const values: LispValue[] = [];
     for (const parameter of this.lisp.describeFunction(name)?.parameters ?? []) {
-      values.push(await this.readParameter(parameter));
+      values.push(await this.readArgument(parameter));
     }
     return values;
+  }
+
+  private async readArgument(parameter: Parameter): Promise<LispValue> {
+    if (!parameter.optional) return this.readParameter(parameter);
+    if (parameter.prompt === undefined) return null;
+    const value = await this.readParameter(parameter);
+    return value === "" ? null : value;
   }
 
   private defineKernelLisp(): void {
@@ -173,8 +182,9 @@ export class FakeEditor {
       name: "y-or-n-p",
       doc: "Ask.",
       parameters: [{ name: "question", kind: "string" }],
-      run: (question) => {
+      run: async (question) => {
         this.questions.push(String(question));
+        await this.whileAsking();
         return this.yesOrNo;
       },
     });
