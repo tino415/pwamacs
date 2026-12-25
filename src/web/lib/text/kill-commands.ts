@@ -69,7 +69,7 @@ function killRange(
   const killed = text.slice(from, to);
   const previous = text.lastAction?.kind === "kill" ? (ring.current() ?? "") : undefined;
   if (previous === undefined) ring.push(killed);
-  else ring.push(direction === "append" ? previous + killed : killed + previous);
+  else ring.replaceHead(direction === "append" ? previous + killed : killed + previous);
   text.replace(from, to, "");
   text.lastAction = { kind: "kill" };
 }

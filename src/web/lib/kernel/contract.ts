@@ -164,6 +164,7 @@ export type CompletionSource = (
 
 export interface KillRing {
   push(text: string): void;
+  replaceHead(text: string): void;
   current(): string | undefined;
   rotate(): string | undefined;
 }

@@ -354,6 +354,10 @@ class FakeKillRing implements KillRing {
     this.entries.unshift(text);
   }
 
+  replaceHead(text: string): void {
+    this.entries[0] = text;
+  }
+
   current(): string | undefined {
     return this.entries[0];
   }

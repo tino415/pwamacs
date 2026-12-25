@@ -19,6 +19,11 @@ export class FakeKillRing implements KillRing {
     this.index = 0;
   }
 
+  replaceHead(text: string): void {
+    this.entries[0] = text;
+    this.index = 0;
+  }
+
   current(): string | undefined {
     return this.entries[this.index];
   }

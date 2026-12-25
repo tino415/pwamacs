@@ -89,4 +89,17 @@ describe("kill commands", () => {
     motion.backwardChar(text);
     expect(() => kills.yankPop(text, ring)).toThrow("Previous command was not a yank");
   });
+
+  it("keeps consecutive kills as one entry, so yank-pop reaches the kill before them", () => {
+    const ring = new FakeKillRing();
+    ring.push("older");
+    const text = textWithPoint("|ab\ncd\n");
+    kills.killLine(text, ring);
+    kills.killLine(text, ring);
+    kills.killLine(text, ring);
+    expect(ring.entries).toEqual(["ab\ncd", "older"]);
+    kills.yank(text, ring);
+    kills.yankPop(text, ring);
+    expect(showPoint(text)).toBe("older|\n");
+  });
 });

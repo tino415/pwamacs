@@ -38,6 +38,34 @@ describe("BoundedKillRing", () => {
     expect(ring.rotate()).toBe("entry 60");
   });
 
+  it("replaces the newest entry, keeps the older ones and writes it to the clipboard", () => {
+    const clipboard: string[] = [];
+    const ring = new BoundedKillRing((text) => clipboard.push(text));
+    ring.push("older");
+    ring.push("line one");
+    ring.replaceHead("line one\nline two");
+    expect(ring.current()).toBe("line one\nline two");
+    expect(ring.rotate()).toBe("older");
+    expect(ring.rotate()).toBe("line one\nline two");
+    expect(clipboard).toEqual(["older", "line one", "line one\nline two"]);
+  });
+
+  it("starts again from the newest after the newest is replaced", () => {
+    const ring = new BoundedKillRing();
+    ring.push("one");
+    ring.push("two");
+    ring.rotate();
+    ring.replaceHead("two and more");
+    expect(ring.current()).toBe("two and more");
+  });
+
+  it("takes a replacement as its first entry when it is empty", () => {
+    const ring = new BoundedKillRing();
+    ring.replaceHead("first");
+    expect(ring.current()).toBe("first");
+    expect(ring.rotate()).toBe("first");
+  });
+
   it("is empty at first", () => {
     const ring = new BoundedKillRing();
     expect(ring.current()).toBeUndefined();
