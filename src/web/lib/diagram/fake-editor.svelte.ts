@@ -1,0 +1,75 @@
+import { vi } from "vitest";
+import type { Buffer, Editor } from "../kernel/contract";
+import { createInterpreter, type LispValue, type Parameter } from "../lisp";
+import type { TextContent } from "../text/contract";
+
+export class FakeText implements TextContent {
+  value = $state("");
+  version = $state(0);
+
+  constructor(initial: string) {
+    this.value = initial;
+  }
+
+  text(): string {
+    return this.value;
+  }
+
+  replace(from: number, to: number, insert: string): void {
+    this.value = this.value.slice(0, from) + insert + this.value.slice(to);
+    this.version += 1;
+  }
+
+  undo(): void {}
+  redo(): void {}
+}
+
+export interface FakeEditor {
+  editor: Editor;
+  buffer: Buffer;
+  text: FakeText;
+  answers: string[];
+  values: LispValue[];
+  reported: unknown[];
+  messages: string[];
+}
+
+export function fakeEditor(source: string, view = "diagram"): FakeEditor {
+  const text = new FakeText(source);
+  const answers: string[] = [];
+  const values: LispValue[] = [];
+  const reported: unknown[] = [];
+  const messages: string[] = [];
+  const lisp = createInterpreter();
+  const buffer = {
+    id: 1,
+    kind: "text",
+    content: text,
+    locals: new Map(),
+    name: "init.el",
+    view,
+    mode: view === "diagram" ? "diagram-mode" : "lisp-mode",
+    path: undefined,
+    directory: "/",
+    modified: false,
+    readOnly: false,
+  } satisfies Buffer;
+  const editor = {
+    lisp,
+    current: buffer,
+    minibuffer: {
+      read: vi.fn(async () => {
+        const answer = answers.shift();
+        if (answer === undefined) throw new Error("no answer left");
+        return answer;
+      }),
+    },
+    readParameter: vi.fn(async (_parameter: Parameter) => values.shift() ?? null),
+    runCommand: vi.fn(async (name: string) => {
+      await lisp.call(name, []);
+    }),
+    message: (line: string) => messages.push(line),
+    report: (error: unknown) => reported.push(error),
+  } as unknown as Editor;
+  return { editor, buffer, text, answers, values, reported, messages };
+}

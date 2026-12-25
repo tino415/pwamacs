@@ -1,0 +1,327 @@
+import type { Buffer, Editor } from "../kernel/contract";
+import {
+  LispError,
+  printValue,
+  readSource,
+  type FunctionDescription,
+  type ParameterKind,
+  type SyntaxTree,
+} from "../lisp";
+import type { TextContent, TextPatch } from "../text/contract";
+import {
+  addDefinition,
+  addParameter,
+  newCommandText,
+  removeParameter,
+  renameDefinition,
+  setDoc,
+} from "./definition-edits";
+import {
+  spanKey,
+  type Body,
+  type Definition,
+  type DefinitionParameter,
+  type Slot,
+  type Step,
+} from "./diagram";
+import { lastToFirst } from "./patches";
+import { paletteCandidates } from "./palette";
+import { projectSource, type Projection } from "./project-source";
+import { replaceSlot } from "./slot-edits";
+import { slotTextFor } from "./slot-text";
+import {
+  canMove,
+  deleteStep,
+  insertStep,
+  movedStepStart,
+  moveStep,
+  wrapInWhen,
+} from "./step-edits";
+import { requiredParameters } from "./template";
+import { stepsInOrder, bodiesOf, definitionAround } from "./walk";
+
+const PARAMETER_KINDS: ParameterKind[] = [
+  "string",
+  "number",
+  "boolean",
+  "file",
+  "directory",
+  "buffer",
+  "command",
+  "function",
+  "variable",
+  "key",
+  "choice",
+  "expression",
+];
+
+const NEW_COMMAND_DOC = "Describe what this command does.";
+
+export class DiagramController {
+  selected = $state<string | undefined>(undefined);
+  marks = $state<Record<string, string>>({});
+  opened = $state<Record<string, boolean>>({});
+  private revision = $state(0);
+
+  readonly projection: Projection = $derived.by(() => {
+    void this.revision;
+    void this.content.version;
+    return projectSource(this.content.text(), (name) => this.describe(name));
+  });
+
+  constructor(
+    readonly editor: Editor,
+    readonly buffer: Buffer,
+  ) {}
+
+  get content(): TextContent {
+    return this.buffer.content as TextContent;
+  }
+
+  refresh(): void {
+    this.revision += 1;
+  }
+
+  get steps(): Step[] {
+    return this.projection.ok ? stepsInOrder(this.projection.diagram, this.opened) : [];
+  }
+
+  get selectedStep(): Step | undefined {
+    return this.steps.find((step) => spanKey(step) === this.selected);
+  }
+
+  select(step: Step | undefined): void {
+    this.selected = step ? spanKey(step) : undefined;
+  }
+
+  selectNext(delta: 1 | -1): void {
+    const steps = this.steps;
+    if (steps.length === 0) return;
+    const index = steps.findIndex((step) => spanKey(step) === this.selected);
+    const next = index === -1 ? (delta === 1 ? 0 : steps.length - 1) : index + delta;
+    this.select(steps[Math.max(0, Math.min(steps.length - 1, next))]);
+  }
+
+  toggleOpen(slot: Slot): void {
+    const key = spanKey(slot);
+    this.opened = { ...this.opened, [key]: !this.opened[key] };
+  }
+
+  showText(): void {
+    this.buffer.view = "text";
+    this.buffer.mode = "lisp-mode";
+  }
+
+  async addStepAt(body: Body, index: number): Promise<void> {
+    const formText = await this.readNewStep();
+    const tree = this.tree();
+    this.apply(insertStep(tree, body, index, formText), "inserted");
+  }
+
+  async addStepAfter(step: Step | undefined): Promise<void> {
+    const target = step ?? this.selectedStep;
+    if (target) {
+      const body = this.bodyHolding(target);
+      if (body) return this.addStepAt(body, target.place.index - body.first + 1);
+    }
+    const last = this.diagram().definitions.at(-1);
+    if (!last) throw new LispError("user-error", "Add a command first");
+    return this.addStepAt(last.body, last.body.steps.length);
+  }
+
+  async editStep(step: Step): Promise<void> {
+    const text = await this.editor.minibuffer.read({ prompt: "Step: ", initial: step.text });
+    oneForm(text);
+    this.apply([{ from: step.start, to: step.end, insert: text }], step.start);
+  }
+
+  async editSlot(slot: Slot): Promise<void> {
+    const text = slot.parameter
+      ? slotTextFor(await this.editor.readParameter(slot.parameter), slot.parameter.kind)
+      : await this.editor.minibuffer.read({
+          prompt: `${slot.label || "Value"}: `,
+          initial: slot.text,
+        });
+    oneForm(text);
+    this.apply(replaceSlot(this.tree(), slot, text));
+  }
+
+  deleteStep(step: Step): void {
+    this.apply(deleteStep(this.tree(), step));
+    this.selected = undefined;
+  }
+
+  moveStep(step: Step, direction: -1 | 1): void {
+    if (!canMove(step, direction)) return;
+    const tree = this.tree();
+    this.apply(moveStep(tree, step, direction), movedStepStart(tree, step, direction));
+  }
+
+  wrapInWhen(step: Step): void {
+    this.apply(wrapInWhen(this.tree(), step), step.start);
+  }
+
+  async newCommand(): Promise<void> {
+    const name = (await this.editor.minibuffer.read({ prompt: "New command: " })).trim();
+    if (!/^[^\s()"';]+$/.test(name))
+      throw new LispError("user-error", "A command name is one word");
+    this.apply(addDefinition(this.tree(), newCommandText(name, NEW_COMMAND_DOC)));
+  }
+
+  async rename(definition: Definition): Promise<void> {
+    const name = (
+      await this.editor.minibuffer.read({ prompt: "Rename to: ", initial: definition.name.text })
+    ).trim();
+    if (!/^[^\s()"';]+$/.test(name)) throw new LispError("user-error", "A name is one word");
+    this.apply(renameDefinition(this.tree(), definition, name));
+  }
+
+  async editDoc(definition: Definition): Promise<void> {
+    const doc = await this.editor.minibuffer.read({
+      prompt: "Doc: ",
+      initial: definition.doc?.text ?? "",
+    });
+    this.apply(setDoc(this.tree(), definition, doc));
+  }
+
+  async addParameter(definition: Definition): Promise<void> {
+    const name = (await this.editor.minibuffer.read({ prompt: "Parameter name: " })).trim();
+    if (!/^[^\s()"';]+$/.test(name))
+      throw new LispError("user-error", "A parameter name is one word");
+    let kind: ParameterKind = "expression";
+    let prompt: string | undefined;
+    if (definition.head === "defcommand") {
+      kind = (await this.editor.minibuffer.read({
+        prompt: "Kind: ",
+        initial: "string",
+        requireMatch: true,
+        completion: (input) =>
+          PARAMETER_KINDS.filter((each) => each.startsWith(input.trim())).map((value) => ({
+            value,
+          })),
+      })) as ParameterKind;
+      if (!PARAMETER_KINDS.includes(kind))
+        throw new LispError("user-error", `Unknown kind: ${kind}`);
+      prompt = await this.editor.minibuffer.read({ prompt: "Prompt: ", initial: promptFor(name) });
+    }
+    this.apply(
+      addParameter(this.tree(), definition, { name, kind, ...(prompt ? { prompt } : {}) }),
+    );
+  }
+
+  removeParameter(definition: Definition, parameter: DefinitionParameter): void {
+    this.apply(removeParameter(this.tree(), definition, parameter));
+  }
+
+  async run(definition: Definition): Promise<void> {
+    this.marks = {};
+    await this.editor.lisp.evaluateSource(this.content.text(), this.buffer.name);
+    const stop = this.editor.lisp.onTrace((event) => {
+      if (event.origin !== this.buffer.name) return;
+      this.marks = { ...this.marks, [spanKey(event.node)]: printValue(event.value) };
+    });
+    try {
+      await this.runDefinition(definition);
+    } finally {
+      stop();
+    }
+  }
+
+  definitionOfSelection(): Definition | undefined {
+    const step = this.selectedStep;
+    return step && this.projection.ok
+      ? definitionAround(this.projection.diagram, step.start)
+      : undefined;
+  }
+
+  private async runDefinition(definition: Definition): Promise<void> {
+    const name = definition.name.text;
+    if (definition.head === "defcommand") return this.editor.runCommand(name);
+    if (
+      definition.head === "defun" &&
+      definition.parameters.every((each) => each.optional || each.rest)
+    ) {
+      this.editor.message(printValue(await this.editor.lisp.call(name, [])));
+      return;
+    }
+    throw new LispError("user-error", `${name} is not a command`);
+  }
+
+  private async readNewStep(): Promise<string> {
+    const descriptions = this.editor.lisp.describeFunctions();
+    const choice = (
+      await this.editor.minibuffer.read({
+        prompt: "Add step: ",
+        completion: (input) => paletteCandidates(descriptions, input),
+      })
+    ).trim();
+    if (choice.startsWith("(")) return oneForm(choice);
+    const description = this.describe(choice);
+    if (!description) return `(${choice})`;
+    const slots: string[] = [];
+    for (const parameter of requiredParameters(description)) {
+      slots.push(slotTextFor(await this.editor.readParameter(parameter), parameter.kind));
+    }
+    return `(${[choice, ...slots].join(" ")})`;
+  }
+
+  private describe(name: string): FunctionDescription | undefined {
+    return this.editor.lisp.describeFunction(name);
+  }
+
+  private tree(): SyntaxTree {
+    const projection = this.projection;
+    if (!projection.ok)
+      throw new LispError("user-error", `Line ${projection.line}: ${projection.message}`);
+    return projection.tree;
+  }
+
+  private diagram() {
+    this.tree();
+    return (this.projection as Extract<Projection, { ok: true }>).diagram;
+  }
+
+  private bodyHolding(step: Step): Body | undefined {
+    return bodiesOf(this.diagram(), this.opened).find(
+      (body) => body.elements === step.place.elements && body.first === step.place.first,
+    );
+  }
+
+  private apply(patches: TextPatch[], select?: number | "inserted"): void {
+    if (patches.length === 0) return;
+    const position = select === "inserted" ? insertedStart(patches) : select;
+    for (const patch of lastToFirst(patches))
+      this.content.replace(patch.from, patch.to, patch.insert);
+    this.marks = {};
+    this.refresh();
+    if (position !== undefined) this.select(this.steps.find((step) => step.start === position));
+  }
+}
+
+function insertedStart(patches: TextPatch[]): number | undefined {
+  const patch = patches[0];
+  if (!patch) return undefined;
+  return patch.from + (patch.insert.length - patch.insert.trimStart().length);
+}
+
+function oneForm(text: string): string {
+  const tree = readSource(text);
+  if (tree.forms.length !== 1) throw new LispError("user-error", "Write one expression");
+  return text;
+}
+
+function promptFor(name: string): string {
+  const words = name.replaceAll("-", " ");
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}: `;
+}
+
+const controllers = new Map<number, DiagramController>();
+
+export function diagramController(editor: Editor, buffer: Buffer): DiagramController {
+  let controller = controllers.get(buffer.id);
+  if (!controller || controller.buffer !== buffer) {
+    controller = new DiagramController(editor, buffer);
+    controllers.set(buffer.id, controller);
+  }
+  return controller;
+}
