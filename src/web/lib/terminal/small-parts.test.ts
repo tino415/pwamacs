@@ -14,6 +14,15 @@ describe("pastedBytes", () => {
   it("keeps an end marker inside the text from ending the paste", () => {
     expect(pastedBytes("a\x1b[201~rm b", true)).toBe("\x1b[200~arm b\x1b[201~");
   });
+
+  it.each([
+    ["an end marker split by another", "a\x1b[20\x1b[201~1~rm b"],
+    ["an end marker split twice", "a\x1b[20\x1b[20\x1b[201~1~1~rm b"],
+    ["an end marker split by a start marker", "a\x1b[20\x1b[200~1~rm b"],
+    ["markers nested in both orders", "a\x1b[2\x1b[20\x1b[200~1~01~rm b"],
+  ])("keeps %s from ending the paste", (_, text) => {
+    expect(pastedBytes(text, true)).toBe("\x1b[200~arm b\x1b[201~");
+  });
 });
 
 describe("newTerminalId", () => {
