@@ -141,6 +141,16 @@ describe("the blocks style", () => {
     expect(within(otherwise).getAllByTestId("add-step")).toHaveLength(1);
   });
 
+  it("shows the label of a when once, with its slot on the section's line", () => {
+    setUp("(defun f ()\n  (when (ready)\n    (a)))\n");
+    expect(within(block("when")).getAllByText("when")).toHaveLength(1);
+    expect(
+      within(sections()[0] as HTMLElement)
+        .getAllByTestId("slot-call")
+        .map((call) => call.dataset.call),
+    ).toEqual(["ready"]);
+  });
+
   it("draws a loose step as a single block", () => {
     setUp('(message "loose")\n(defun f ()\n  (a))\n');
     expect(heads()).toEqual(["message", "a"]);

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { spanKey, type Slot, type Step } from "./diagram";
   import type { DiagramController } from "./diagram-controller.svelte";
+  import { shownSectionLabel } from "./section-label";
   import SlotChip from "./SlotChip.svelte";
   import StepCard from "./StepCard.svelte";
   import StepList from "./StepList.svelte";
@@ -50,7 +51,9 @@
   {/if}
   {#each step.sections as section, index (index)}
     <div class="section">
-      {#if section.label}<span class="label">{section.label}</span>{/if}
+      {#if shownSectionLabel(step, section)}<span class="label">
+          {shownSectionLabel(step, section)}
+        </span>{/if}
       {@render slotRow(section.slots)}
       <StepList {controller} body={section.body} />
     </div>

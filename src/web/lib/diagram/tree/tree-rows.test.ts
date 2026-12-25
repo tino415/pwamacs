@@ -49,16 +49,15 @@ describe("the rows of the tree", () => {
       ["slot", 3, "upcase"],
       ["slot", 4, "name"],
       ["step", 1, "if"],
-      ["section", 2, "if"],
-      ["slot", 3, "condition = string="],
-      ["slot", 4, "name"],
-      ["slot", 4, '""'],
-      ["step", 3, "ding"],
+      ["slot", 2, "condition = string="],
+      ["slot", 3, "name"],
+      ["slot", 3, '""'],
+      ["step", 2, "ding"],
       ["section", 2, "otherwise"],
       ["step", 3, "message"],
       ["slot", 4, '"ok"'],
-      ["add", 3, "Add step"],
-      ["add", 1, "Add step"],
+      ["add", 3, "Add step to otherwise"],
+      ["add", 1, "Add step to test-here"],
     ]);
   });
 
@@ -70,7 +69,6 @@ describe("the rows of the tree", () => {
       "message",
       "concat",
       "upcase",
-      "if",
       "if",
       "condition = string=",
       "otherwise",
@@ -92,7 +90,7 @@ describe("the rows of the tree", () => {
       ["slot", 3, "upcase"],
       ["slot", 4, "name"],
       ["step", 1, "if"],
-      ["add", 1, "Add step"],
+      ["add", 1, "Add step to test-here"],
     ]);
     expect(rows.find((row) => row.text === "if")?.fold?.folded).toBe(true);
   });
@@ -104,8 +102,20 @@ describe("the rows of the tree", () => {
       ["step", 1, "progn"],
       ["step", 2, "a"],
       ["step", 2, "b"],
-      ["add", 2, "Add step"],
-      ["add", 1, "Add step"],
+      ["add", 2, "Add step to progn"],
+      ["add", 1, "Add step to f"],
+    ]);
+  });
+
+  it("hangs the slots and steps of a when directly under its step", () => {
+    const rows = treeRows(itemsOf("(defun f ()\n  (when ready (go)))"), {});
+    expect(summary(rows)).toEqual([
+      ["definition", 0, "defun f"],
+      ["step", 1, "when"],
+      ["slot", 2, "condition = ready"],
+      ["step", 2, "go"],
+      ["add", 2, "Add step to when"],
+      ["add", 1, "Add step to f"],
     ]);
   });
 
@@ -127,17 +137,16 @@ describe("the rows of the tree", () => {
       ["definition", 0, "defun f"],
       ["parameter", 1, "x"],
       ["step", 1, "if"],
-      ["section", 2, "if"],
-      ["slot", 3, "condition = x"],
-      ["step", 3, "a"],
+      ["slot", 2, "condition = x"],
+      ["step", 2, "a"],
       ["section", 2, "otherwise"],
-      ["add", 3, "Add step"],
-      ["add", 1, "Add step"],
+      ["add", 3, "Add step to otherwise"],
+      ["add", 1, "Add step to f"],
     ]);
     expect(summary(treeRows(itemsOf("(defun f (x)\n  (if x))"), {})).slice(3, 6)).toEqual([
-      ["section", 2, "if"],
-      ["slot", 3, "condition = x"],
-      ["add", 3, "Add step"],
+      ["slot", 2, "condition = x"],
+      ["add", 2, "Add step to if"],
+      ["section", 2, "otherwise"],
     ]);
   });
 });

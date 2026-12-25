@@ -9,6 +9,7 @@ import {
   type Slot,
   type Step,
 } from "../diagram";
+import { shownSectionLabel } from "../section-label";
 
 export type Folded = Readonly<Record<string, boolean>>;
 
@@ -81,15 +82,16 @@ function definitionOutline(definition: Definition): Outline {
       text: `${definition.head} ${definition.name.text}`,
       definition,
     },
-    children: [...doc, ...parameters, ...bodyOutlines(definition.body, key)],
+    children: [...doc, ...parameters, ...bodyOutlines(definition.body, key, definition.name.text)],
     foldBy: definition,
   };
 }
 
-function bodyOutlines(body: Body, parentKey: string): Outline[] {
+function bodyOutlines(body: Body, parentKey: string, owner: string): Outline[] {
   const steps = body.steps.map(stepOutline);
   if (!canAddTo(body)) return steps;
-  return [...steps, leaf({ kind: "add", key: `add:${parentKey}`, text: "Add step", body })];
+  const add = leaf({ kind: "add", key: `add:${parentKey}`, text: `Add step to ${owner}`, body });
+  return [...steps, add];
 }
 
 function stepOutline(step: Step): Outline {
@@ -110,11 +112,15 @@ function stepChildren(step: Step): Outline[] {
 
 function sectionOutlines(step: Step, section: Section, index: number): Outline[] {
   const key = `section:${spanKey(step)}:${index}`;
-  const contents = [...section.slots.map(slotOutline), ...bodyOutlines(section.body, key)];
-  if (section.label === "" && section.slots.length === 0) return contents;
+  const label = shownSectionLabel(step, section);
+  const contents = [
+    ...section.slots.map(slotOutline),
+    ...bodyOutlines(section.body, key, label || step.head),
+  ];
+  if (label === "") return contents;
   return [
     {
-      entry: { kind: "section", key, text: section.label, step, section },
+      entry: { kind: "section", key, text: label, step, section },
       children: contents,
       foldBy: sectionFoldSpan(step, index),
     },

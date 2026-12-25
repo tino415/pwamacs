@@ -1,6 +1,7 @@
 <script lang="ts">
   import { spanKey, type Slot, type Step } from "../diagram";
   import type { DiagramController } from "../diagram-controller.svelte";
+  import { shownSectionLabel } from "../section-label";
   import StepToolbar from "../StepToolbar.svelte";
   import Block from "./Block.svelte";
   import { edgeColor } from "./edges";
@@ -59,9 +60,11 @@
   {@render openedUnder(step.slots)}
   {#each step.sections as section, index (index)}
     <div class="section" data-testid="section" data-section={section.label}>
-      {#if section.label || section.slots.length > 0}
+      {#if shownSectionLabel(step, section) || section.slots.length > 0}
         <div class="line">
-          {#if section.label}<span class="label">{section.label}</span>{/if}
+          {#if shownSectionLabel(step, section)}<span class="label">
+              {shownSectionLabel(step, section)}
+            </span>{/if}
           {@render holes(section.slots)}
         </div>
       {/if}

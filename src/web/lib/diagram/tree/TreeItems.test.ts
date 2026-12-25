@@ -52,7 +52,7 @@ describe("the tree", () => {
     ).toEqual([
       ["save-buffer", "1"],
       ["when", "1"],
-      ["say", "3"],
+      ["say", "2"],
     ]);
     expect(
       screen.getAllByTestId("slot-row").map((row) => row.querySelector(".text")?.textContent),
@@ -129,8 +129,12 @@ describe("the tree", () => {
     fake.values.push("hi there");
     const adds = screen.getAllByTestId("add-step");
     expect(adds.map((add) => add.closest("[data-depth]")?.getAttribute("data-depth"))).toEqual([
-      "3",
+      "2",
       "1",
+    ]);
+    expect(adds.map((add) => add.textContent?.trim())).toEqual([
+      "Add step to when",
+      "Add step to greet",
     ]);
     await fireEvent.click(adds[1] as HTMLElement);
     await waitFor(() => expect(heads()).toEqual(["save-buffer", "when", "say", "say"]));

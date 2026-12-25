@@ -41,6 +41,12 @@ describe("the diagram view", () => {
     ]);
   });
 
+  it("shows the label of a when once", () => {
+    setUp();
+    const when = screen.getAllByTestId("step").find((step) => step.dataset.step === "when");
+    expect(within(when as HTMLElement).getAllByText("when")).toHaveLength(1);
+  });
+
   it("inserts the chosen call into the text", async () => {
     const fake = setUp();
     fake.answers.push("say");
