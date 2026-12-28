@@ -5,7 +5,8 @@ import {
   readSource,
   type FunctionDescription,
   type ParameterKind,
-  type SyntaxTree,
+  type PartialTree,
+  type UnreadablePart,
 } from "../lisp";
 import type { TextContent, TextPatch } from "../text/contract";
 import {
@@ -24,8 +25,10 @@ import {
   type DefinitionParameter,
   type Slot,
   type Step,
+  type UnreadableText,
 } from "./diagram";
-import { lastToFirst } from "./patches";
+import { evaluateNamingTheLine } from "./evaluate-naming-the-line";
+import { applyPatches, lastToFirst } from "./patches";
 import { paletteCandidates } from "./palette";
 import { projectSource, type Projection } from "./project-source";
 import { replaceSlot } from "./slot-edits";
@@ -41,7 +44,8 @@ import {
   wrapInWhen,
 } from "./step-edits";
 import { requiredParameters } from "./template";
-import { carryKeys } from "./carry-keys";
+import { lineNumberAt, removal } from "./text-layout";
+import { carryKey, carryKeys } from "./carry-keys";
 import { stepsShownIn } from "./shown-calls";
 import { canAddTo } from "./tree/tree-rows";
 import { bodiesOf, definitionAround } from "./walk";
@@ -94,9 +98,7 @@ export class DiagramController {
   }
 
   get steps(): Step[] {
-    return this.projection.ok
-      ? stepsShownIn(this.style, this.projection.diagram, this.opened, this.folded)
-      : [];
+    return stepsShownIn(this.style, this.projection.diagram, this.opened, this.folded);
   }
 
   get selectedStep(): Step | undefined {
@@ -133,9 +135,30 @@ export class DiagramController {
     return body !== undefined && canAddTo(body);
   }
 
-  showText(): void {
+  async showTextAt(part: UnreadableText): Promise<void> {
     this.buffer.view = "text";
     this.buffer.mode = "lisp-mode";
+    await this.editor.lisp.call("goto-char", [part.position + 1]);
+  }
+
+  closeBrackets(part: UnreadableText): void {
+    if (part.closed !== undefined) this.replaceUnreadable(part, part.closed);
+  }
+
+  async editUnreadable(part: UnreadableText): Promise<void> {
+    const text = await this.askOverUnchangedText(() =>
+      this.editor.minibuffer.read({ prompt: "Text: ", initial: part.text }),
+    );
+    readSource(text);
+    this.replaceUnreadable(part, text);
+  }
+
+  deleteUnreadable(part: UnreadableText): void {
+    this.apply([removal(this.tree(), part)]);
+  }
+
+  private replaceUnreadable(part: UnreadableText, text: string): void {
+    this.apply([{ from: part.start, to: part.end, insert: text }]);
   }
 
   async addStepAt(body: Body, index: number): Promise<void> {
@@ -150,7 +173,9 @@ export class DiagramController {
       const body = this.bodyHolding(target);
       if (body) return this.addStepAt(body, target.place.index - body.first + 1);
     }
-    const last = this.diagram().definitions.at(-1);
+    const last = this.projection.diagram.definitions.at(-1);
+    const broken = this.tree().unreadable.find((part) => !last || part.start > last.start);
+    if (broken) throw this.repairFirst(broken);
     if (!last) throw new LispError("user-error", "Add a command first");
     return this.addStepAt(last.body, last.body.steps.length);
   }
@@ -174,8 +199,15 @@ export class DiagramController {
     this.selected = undefined;
   }
 
+  canMove(step: Step, direction: -1 | 1): boolean {
+    if (!canMove(step, direction)) return false;
+    const other = step.place.elements[step.place.index + direction]!;
+    const [from, to] = direction === -1 ? [other.end, step.start] : [step.end, other.start];
+    return !this.tree().unreadable.some((part) => from <= part.start && part.end <= to);
+  }
+
   moveStep(step: Step, direction: -1 | 1): void {
-    if (!canMove(step, direction)) return;
+    if (!this.canMove(step, direction)) return;
     const tree = this.tree();
     this.apply(moveStep(tree, step, direction), movedStepStart(tree, step, direction));
   }
@@ -188,7 +220,20 @@ export class DiagramController {
     const name = (await this.editor.minibuffer.read({ prompt: "New command: " })).trim();
     if (!/^[^\s()"';]+$/.test(name))
       throw new LispError("user-error", "A command name is one word");
-    this.apply(addDefinition(this.tree(), newCommandText(name, NEW_COMMAND_DOC)));
+    const patches = addDefinition(this.tree(), newCommandText(name, NEW_COMMAND_DOC));
+    const broken = this.tree().unreadable.at(-1);
+    if (broken && !this.addsDefinition(patches)) throw this.repairFirst(broken);
+    this.apply(patches);
+  }
+
+  private addsDefinition(patches: TextPatch[]): boolean {
+    const { diagram } = projectSource(applyPatches(this.content.text(), patches), () => undefined);
+    return diagram.definitions.length > this.projection.diagram.definitions.length;
+  }
+
+  private repairFirst(part: UnreadablePart): LispError {
+    const line = lineNumberAt(this.tree().source, part.position);
+    return new LispError("user-error", `Repair line ${line} first: ${part.message}`);
   }
 
   async rename(definition: Definition): Promise<void> {
@@ -219,7 +264,7 @@ export class DiagramController {
 
   async run(definition: Definition): Promise<void> {
     this.marks = {};
-    await this.editor.lisp.evaluateSource(this.content.text(), this.buffer.name);
+    await evaluateNamingTheLine(this.editor, this.content.text(), this.buffer.name);
     const stop = this.editor.lisp.onTrace((event) => {
       if (event.origin !== this.buffer.name) return;
       this.marks = { ...this.marks, [spanKey(event.node)]: printValue(event.value) };
@@ -233,9 +278,7 @@ export class DiagramController {
 
   definitionOfSelection(): Definition | undefined {
     const step = this.selectedStep;
-    return step && this.projection.ok
-      ? definitionAround(this.projection.diagram, step.start)
-      : undefined;
+    return step && definitionAround(this.projection.diagram, step.start);
   }
 
   private async runDefinition(definition: Definition): Promise<void> {
@@ -312,20 +355,12 @@ export class DiagramController {
     return this.editor.lisp.describeFunction(name);
   }
 
-  private tree(): SyntaxTree {
-    const projection = this.projection;
-    if (!projection.ok)
-      throw new LispError("user-error", `Line ${projection.line}: ${projection.message}`);
-    return projection.tree;
-  }
-
-  private diagram() {
-    this.tree();
-    return (this.projection as Extract<Projection, { ok: true }>).diagram;
+  private tree(): PartialTree {
+    return this.projection.tree;
   }
 
   private bodyHolding(step: Step): Body | undefined {
-    return bodiesOf(this.diagram()).find(
+    return bodiesOf(this.projection.diagram).find(
       (body) => body.elements === step.place.elements && body.first === step.place.first,
     );
   }
@@ -337,6 +372,7 @@ export class DiagramController {
       this.content.replace(patch.from, patch.to, patch.insert);
     this.folded = carryKeys(this.folded, patches);
     this.opened = carryKeys(this.opened, patches);
+    this.selected = this.selected && carryKey(this.selected, patches);
     this.marks = {};
     this.refresh();
     if (position !== undefined) this.select(this.steps.find((step) => step.start === position));

@@ -134,6 +134,10 @@ export class FakeEditor implements Editor {
     this.messages = [...this.messages, text];
   }
 
+  clearEcho(): void {
+    this.echo = "";
+  }
+
   report(error: unknown): void {
     this.reported.push(error);
     this.message(error instanceof Error ? error.message : String(error));

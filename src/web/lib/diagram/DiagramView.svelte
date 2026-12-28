@@ -3,14 +3,16 @@
   import { act } from "./act";
   import BlocksItems from "./blocks/BlocksItems.svelte";
   import DefinitionCard from "./DefinitionCard.svelte";
-  import { spanKey } from "./diagram";
+  import { spanKey, spanOf } from "./diagram";
   import { diagramController } from "./diagram-controller.svelte";
   import StepCard from "./StepCard.svelte";
   import TreeItems from "./tree/TreeItems.svelte";
+  import UnreadableCard from "./UnreadableCard.svelte";
 
   let { editor, buffer }: { editor: Editor; buffer: Buffer } = $props();
 
   const controller = $derived(diagramController(editor, buffer));
+  const items = $derived(controller.projection.diagram.items);
   let root: HTMLDivElement | undefined = $state();
 
   export function focus(): void {
@@ -36,34 +38,28 @@
   data-testid="diagram"
   data-style={controller.style}
 >
-  {#if controller.projection.ok}
-    {#if controller.style === "blocks"}
-      <BlocksItems {controller} items={controller.projection.diagram.items} />
-    {:else if controller.style === "tree"}
-      <TreeItems {controller} items={controller.projection.diagram.items} />
-    {:else}
-      {#each controller.projection.diagram.items as item (item.type === "definition" ? spanKey(item.definition) : spanKey(item.step))}
-        {#if item.type === "definition"}
-          <DefinitionCard {controller} definition={item.definition} />
-        {:else}
-          <div class="loose"><StepCard {controller} step={item.step} /></div>
-        {/if}
-      {/each}
-    {/if}
-    <button
-      class="new-command"
-      data-testid="new-command"
-      onclick={() => act(editor, () => controller.newCommand())}
-    >
-      New command
-    </button>
+  {#if controller.style === "blocks"}
+    <BlocksItems {controller} {items} />
+  {:else if controller.style === "tree"}
+    <TreeItems {controller} {items} />
   {:else}
-    <div class="unreadable" role="alert" data-testid="parse-error">
-      <p>The text does not read: {controller.projection.message}</p>
-      <p class="line">Line {controller.projection.line}</p>
-      <button data-testid="show-text" onclick={() => controller.showText()}>Show the text</button>
-    </div>
+    {#each items as item (spanKey(spanOf(item)))}
+      {#if item.type === "definition"}
+        <DefinitionCard {controller} definition={item.definition} />
+      {:else if item.type === "step"}
+        <div class="loose"><StepCard {controller} step={item.step} /></div>
+      {:else}
+        <UnreadableCard {controller} part={item.part} />
+      {/if}
+    {/each}
   {/if}
+  <button
+    class="new-command"
+    data-testid="new-command"
+    onclick={() => act(editor, () => controller.newCommand())}
+  >
+    New command
+  </button>
 </div>
 
 <style>
@@ -101,20 +97,5 @@
     background: var(--color-accent);
     color: var(--color-on-accent);
     border-color: var(--color-accent);
-  }
-
-  .unreadable {
-    padding: var(--space-3);
-    border: 1px solid var(--color-fail);
-    border-radius: var(--radius);
-    background: var(--color-surface);
-  }
-
-  .unreadable p {
-    margin: 0 0 var(--space-2);
-  }
-
-  .line {
-    color: var(--color-muted);
   }
 </style>

@@ -48,6 +48,16 @@ describe("receiveKey", () => {
     expect(content.text()).toBe("ab");
   });
 
+  it.each([
+    ["x", 1],
+    ["DEL", 1],
+    ["<left>", 0],
+  ])("clears the last message for %s %i times", async (stroke, clears) => {
+    const { fake, buffer } = await bufferWith("ab", 2);
+    receiveKey(fake.editor, buffer, stroke);
+    expect(fake.echoClears).toBe(clears);
+  });
+
   it("reports a key that cannot act", async () => {
     const { fake, buffer } = await bufferWith("", 0);
     expect(receiveKey(fake.editor, buffer, "DEL")).toBe(true);

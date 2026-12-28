@@ -189,6 +189,73 @@ describe("save-buffer", () => {
   });
 });
 
+describe("saving into a folder that does not exist", () => {
+  async function newFileIn(
+    folder: string,
+    answer: true | null,
+    firstRefusals = [refuse("not-found", "No such file or folder.")],
+  ) {
+    const env = setup();
+    env.server.answer("/api/files/read", refuse("not-found", "Missing."));
+    await findFile(env.context, `${folder}/init.lisp`);
+    env.fake.messages.length = 0;
+    const questions: unknown[] = [];
+    env.fake.lispFunctions.set("y-or-n-p", (question) => {
+      questions.push(question);
+      return answer;
+    });
+    for (const refusal of firstRefusals) env.server.answer("/api/files/write", refusal);
+    env.server.answer("/api/files/write", () => ({ path: `${folder}/init.lisp`, modifiedMs: 2 }));
+    return { ...env, questions, target: currentTextTarget(env.fake.editor) };
+  }
+
+  it("asks to make the folder, makes it and writes", async () => {
+    const { fake, server, context, target, questions } = await newFileIn("/p/config", true);
+    server.answer("/api/files/stat", refuse("not-found", "No such file or folder."));
+    server.answer("/api/files/make-directory", () => ({ path: "/p/config" }));
+    await saveBuffer(context, target);
+    expect(questions).toEqual(["Make missing folder /p/config? "]);
+    expect(server.calls.slice(-2)).toEqual([
+      { path: "/api/files/make-directory", request: { path: "/p/config" } },
+      {
+        path: "/api/files/write",
+        request: { path: "/p/config/init.lisp", text: "", expectedModifiedMs: "absent" },
+      },
+    ]);
+    expect(fake.messages).toEqual(["Wrote /p/config/init.lisp"]);
+  });
+
+  it("makes nothing and says so when the answer is no", async () => {
+    const { fake, server, context, target } = await newFileIn("/p/config", null);
+    server.answer("/api/files/stat", refuse("not-found", "No such file or folder."));
+    await saveBuffer(context, target);
+    expect(server.calls.at(-1)?.path).toBe("/api/files/stat");
+    expect(fake.messages).toEqual(["Not saved"]);
+  });
+
+  it("asks for the folder too when an opened file is gone with it", async () => {
+    const { fake, server, context, target, questions } = await newFileIn("/p/config", true, [
+      refuse("changed-on-disk", "Changed."),
+      refuse("not-found", "No such file or folder."),
+    ]);
+    server.answer("/api/files/stat", refuse("not-found", "No such file or folder."));
+    server.answer("/api/files/make-directory", () => ({ path: "/p/config" }));
+    await saveBuffer(context, target);
+    expect(questions).toEqual([
+      "init.lisp changed on disk; save anyway? ",
+      "Make missing folder /p/config? ",
+    ]);
+    expect(fake.messages).toEqual(["Wrote /p/config/init.lisp"]);
+  });
+
+  it("asks nothing when the folder is there", async () => {
+    const { server, context, target, questions } = await newFileIn("/p/config", true);
+    server.answer("/api/files/stat", () => ({ path: "/p/config" }));
+    await expect(saveBuffer(context, target)).rejects.toThrow("No such file or folder.");
+    expect(questions).toEqual([]);
+  });
+});
+
 describe("write-file and revert-buffer", () => {
   it("writes to another path and visits it", async () => {
     const { fake, server, context } = setup();

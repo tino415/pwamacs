@@ -2,7 +2,6 @@
   import { act } from "./act";
   import type { Step } from "./diagram";
   import type { DiagramController } from "./diagram-controller.svelte";
-  import { canMove } from "./step-edits";
 
   let {
     controller,
@@ -19,15 +18,15 @@
   </button>
   <button
     data-testid="step-up"
-    disabled={!canMove(step, -1)}
-    onclick={() => controller.moveStep(step, -1)}
+    disabled={!controller.canMove(step, -1)}
+    onclick={() => act(editor, () => controller.moveStep(step, -1))}
   >
     Up
   </button>
   <button
     data-testid="step-down"
-    disabled={!canMove(step, 1)}
-    onclick={() => controller.moveStep(step, 1)}
+    disabled={!controller.canMove(step, 1)}
+    onclick={() => act(editor, () => controller.moveStep(step, 1))}
   >
     Down
   </button>

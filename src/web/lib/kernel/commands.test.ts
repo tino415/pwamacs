@@ -28,6 +28,17 @@ async function got(editor: Editor): Promise<unknown> {
 }
 
 describe("runCommand", () => {
+  it("clears the last message as it starts, and keeps one a command inside it follows", async () => {
+    const editor = createEditor();
+    await evaluate(editor, "(defcommand quiet () 1)");
+    await evaluate(editor, '(defcommand loud () (message "heard") (call-interactively \'quiet))');
+    editor.message("Missing )");
+    await editor.runCommand("quiet");
+    expect(editor.echo).toBe("");
+    await editor.runCommand("loud");
+    expect(editor.echo).toBe("heard");
+  });
+
   it("says so when the name is not a command", async () => {
     const editor = createEditor();
     await evaluate(editor, "(defun plain () 1)");

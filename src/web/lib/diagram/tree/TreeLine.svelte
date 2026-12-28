@@ -3,9 +3,9 @@
   import { spanKey } from "../diagram";
   import type { DiagramController } from "../diagram-controller.svelte";
   import { indentStyle } from "./indent";
-  import type { TreeRow } from "./tree-rows";
+  import type { LineRow } from "./tree-rows";
 
-  let { controller, row }: { controller: DiagramController; row: TreeRow } = $props();
+  let { controller, row }: { controller: DiagramController; row: LineRow } = $props();
 
   const editor = $derived(controller.editor);
   const selected = $derived(row.kind === "step" && controller.selected === spanKey(row.step));
@@ -23,10 +23,10 @@
     }[row.kind],
   );
 
-  function tapText(tapped: TreeRow): void {
+  function tapText(tapped: LineRow): void {
     switch (tapped.kind) {
       case "step":
-        return controller.select(selected ? undefined : tapped.step);
+        return void act(editor, () => controller.select(selected ? undefined : tapped.step));
       case "doc":
         return void act(editor, () => controller.editDoc(tapped.definition));
       case "parameter":
@@ -40,11 +40,12 @@
     }
   }
 
-  function toggleFold(tapped: TreeRow): void {
-    if (tapped.fold) controller.toggleFold(tapped.fold.key);
+  function toggleFold(tapped: LineRow): void {
+    const { fold } = tapped;
+    if (fold) void act(editor, () => controller.toggleFold(fold.key));
   }
 
-  function run(tapped: TreeRow): void {
+  function run(tapped: LineRow): void {
     if (tapped.kind === "definition") void act(editor, () => controller.run(tapped.definition));
   }
 </script>

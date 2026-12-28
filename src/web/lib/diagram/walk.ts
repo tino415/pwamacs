@@ -24,9 +24,16 @@ export function slotsOf(step: Step): Slot[] {
 }
 
 function topLevelSteps(diagram: Diagram): Step[] {
-  return diagram.items.flatMap((item) =>
-    item.type === "step" ? [item.step] : item.definition.body.steps,
-  );
+  return diagram.items.flatMap((item) => {
+    switch (item.type) {
+      case "definition":
+        return item.definition.body.steps;
+      case "step":
+        return [item.step];
+      case "unreadable":
+        return [];
+    }
+  });
 }
 
 function withInnerSteps(step: Step, callsShown: CallsShownAsSteps): Step[] {

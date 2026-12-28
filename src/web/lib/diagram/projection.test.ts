@@ -151,10 +151,17 @@ describe("the projection", () => {
     expect(inner?.slots[1]?.call?.head).toBe("upcase");
   });
 
-  it("tells a text that does not read with its line", () => {
-    expect(projectSource("(defun f ()\n  (oops", () => undefined)).toMatchObject({
-      ok: false,
-      line: 2,
+  it("keeps a part that does not read in its place, with its line", () => {
+    const source = "(first)\n\n(defun f ()\n  (oops\n\n(last)";
+    const { items } = projectSource(source, () => undefined).diagram;
+    expect(items.map((item) => item.type)).toEqual(["step", "unreadable", "step"]);
+    expect(items[1]).toMatchObject({
+      part: {
+        text: "(defun f ()\n  (oops",
+        message: "Missing )",
+        line: 4,
+        closed: "(defun f ()\n  (oops))",
+      },
     });
   });
 

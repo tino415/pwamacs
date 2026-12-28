@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { act } from "./act";
   import { spanKey, type Slot, type Step } from "./diagram";
   import type { DiagramController } from "./diagram-controller.svelte";
   import { shownSectionLabel } from "./section-label";
@@ -37,7 +38,10 @@
   data-testid="step"
   data-step={step.head}
 >
-  <button class="head" onclick={() => controller.select(selected ? undefined : step)}>
+  <button
+    class="head"
+    onclick={() => act(controller.editor, () => controller.select(selected ? undefined : step))}
+  >
     {#if step.type === "text"}
       <code>{step.text}</code>
     {:else}

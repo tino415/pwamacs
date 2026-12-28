@@ -20,7 +20,11 @@
     <span class="value">{slot.text}</span>
   </button>
   {#if slot.call}
-    <button class="open" data-testid="slot-open" onclick={() => controller.toggleOpen(slot)}>
+    <button
+      class="open"
+      data-testid="slot-open"
+      onclick={() => act(controller.editor, () => controller.toggleOpen(slot))}
+    >
       {opened ? "Close" : "Open"}
     </button>
   {/if}

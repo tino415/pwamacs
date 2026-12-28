@@ -57,7 +57,7 @@ export class KernelEditor implements Editor, ReaderEditor {
       runCommand: (name) => void this.runCommand(name),
       labelOfCommand: (name) => this.labelOfCommand(name),
       labelOfPrefix: (binding) => this.labelOfPrefix(binding),
-      clearEcho: () => this.echoArea.clear(),
+      clearEcho: () => this.clearEcho(),
       say: (text) => this.echoArea.say(text),
       giveToCurrentBuffer: (stroke) => {
         const buffer = this.current;
@@ -189,6 +189,7 @@ export class KernelEditor implements Editor, ReaderEditor {
       this.echoArea.say(`${name} is not a command`);
       return;
     }
+    if (!this.busy) this.clearEcho();
     this.runningCommands += 1;
     try {
       this.lisp.setVariable("last-command", this.lisp.variable("this-command"));
@@ -226,6 +227,10 @@ export class KernelEditor implements Editor, ReaderEditor {
 
   message(text: string): void {
     this.echoArea.message(text);
+  }
+
+  clearEcho(): void {
+    this.echoArea.clear();
   }
 
   readKeySequence(prompt: string): Promise<KeySequence> {

@@ -1,12 +1,21 @@
 import type { Buffer, Editor } from "../kernel/contract";
-import { intern, LispError, printValue, readSource, ReadError, type NativeFunction } from "../lisp";
+import {
+  intern,
+  LispError,
+  printValue,
+  ReadError,
+  readSource,
+  readWhatReads,
+  type NativeFunction,
+  type Span,
+} from "../lisp";
 import type { TextContent } from "../text/contract";
 import { spanKey } from "./diagram";
 import { diagramController, type DiagramController } from "./diagram-controller.svelte";
+import { evaluateNamingTheLine, namingTheLine } from "./evaluate-naming-the-line";
 import { nextStyle } from "./style";
 import type { StyleStore } from "./style-store";
 import { defineStyleVariable, STYLE_VARIABLE, styleIn } from "./style-variable.svelte";
-import { lineNumberAt } from "./text-layout";
 
 export const DIAGRAM_VIEW = "diagram";
 export const DIAGRAM_MODE = "diagram-mode";
@@ -185,11 +194,14 @@ async function evalDefun(editor: Editor): Promise<void> {
   const buffer = lispBuffer(editor);
   const source = textOf(buffer);
   const position = await offsetOfPoint(editor, buffer);
-  const forms = readSource(source).forms;
+  const { forms, unreadable } = readWhatReads(source);
   const form =
+    unreadable.find((each) => each.start <= position && position < each.end) ??
     forms.find((each) => each.start <= position && position <= each.end) ??
-    forms.filter((each) => each.end <= position).at(-1);
+    lastBefore([...forms, ...unreadable], position);
   if (!form) throw new LispError("user-error", "No form here");
+  if ("message" in form)
+    throw namingTheLine(new ReadError(form.message, form.position), source, buffer.name);
   const blankBefore = source.slice(0, form.start).replace(/[^\n]/g, " ");
   const value = await evaluateNamingTheLine(
     editor,
@@ -197,6 +209,13 @@ async function evalDefun(editor: Editor): Promise<void> {
     buffer.name,
   );
   editor.message(printValue(value));
+}
+
+function lastBefore<Form extends Span>(forms: readonly Form[], position: number): Form | undefined {
+  return forms
+    .filter((each) => each.end <= position)
+    .sort((a, b) => a.end - b.end)
+    .at(-1);
 }
 
 async function offsetOfPoint(editor: Editor, buffer: Buffer): Promise<number> {
@@ -208,26 +227,6 @@ async function offsetOfPoint(editor: Editor, buffer: Buffer): Promise<number> {
   const point = await editor.lisp.call("point", []);
   if (typeof point !== "number") throw new LispError("error", "The point is not a number");
   return point - 1;
-}
-
-async function evaluateNamingTheLine(editor: Editor, source: string, origin: string) {
-  try {
-    return await editor.lisp.evaluateSource(source, origin);
-  } catch (error) {
-    const position = positionOf(error);
-    if (position === undefined || !(error instanceof Error)) throw error;
-    const condition = error instanceof LispError ? error.condition : "invalid-read-syntax";
-    throw new LispError(
-      condition,
-      `${origin}, line ${lineNumberAt(source, position)}: ${error.message}`,
-    );
-  }
-}
-
-function positionOf(error: unknown): number | undefined {
-  if (error instanceof ReadError) return error.position;
-  if (error instanceof LispError) return error.location?.start;
-  return undefined;
 }
 
 function lispBuffer(editor: Editor): Buffer {

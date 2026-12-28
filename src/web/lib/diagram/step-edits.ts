@@ -9,7 +9,7 @@ import {
   isOneLine,
   lineStart,
   reindent,
-  removalRange,
+  removal,
   startsLine,
 } from "./text-layout";
 
@@ -66,8 +66,7 @@ function fitsInline(source: string, body: Body, previous: SyntaxNode, form: stri
 }
 
 export function deleteStep(tree: SyntaxTree, step: Step): TextPatch[] {
-  const { from, to } = removalRange(tree, step);
-  return [{ from, to, insert: "" }];
+  return [removal(tree, step)];
 }
 
 export function canMove(step: Step, direction: -1 | 1): boolean {

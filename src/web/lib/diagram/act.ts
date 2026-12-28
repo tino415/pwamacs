@@ -2,6 +2,7 @@ import type { Editor } from "../kernel/contract";
 import { LispError } from "../lisp";
 
 export function act(editor: Editor, work: () => unknown): Promise<void> {
+  editor.clearEcho();
   return Promise.resolve()
     .then(work)
     .then(

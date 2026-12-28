@@ -25,6 +25,15 @@ export interface SyntaxTree {
   comments: Comment[];
 }
 
+export interface UnreadablePart extends Span {
+  message: string;
+  position: number;
+}
+
+export interface PartialTree extends SyntaxTree {
+  unreadable: UnreadablePart[];
+}
+
 export class ReadError extends Error {
   constructor(
     message: string,

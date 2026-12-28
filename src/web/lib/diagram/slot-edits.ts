@@ -2,7 +2,7 @@ import type { SyntaxTree } from "../lisp";
 import type { TextPatch } from "../text/contract";
 import type { Slot, Step } from "./diagram";
 import { insertion } from "./patches";
-import { removalRange } from "./text-layout";
+import { removal } from "./text-layout";
 
 export function replaceSlot(_tree: SyntaxTree, slot: Slot, text: string): TextPatch[] {
   return [{ from: slot.start, to: slot.end, insert: text }];
@@ -15,6 +15,5 @@ export function addSlot(_tree: SyntaxTree, step: Step, text: string): TextPatch[
 }
 
 export function removeSlot(tree: SyntaxTree, slot: Slot): TextPatch[] {
-  const { from, to } = removalRange(tree, slot);
-  return [{ from, to, insert: "" }];
+  return [removal(tree, slot)];
 }
