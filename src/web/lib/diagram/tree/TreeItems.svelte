@@ -6,6 +6,7 @@
   import { indentStyle } from "./indent";
   import TreeLine from "./TreeLine.svelte";
   import { treeRows } from "./tree-rows";
+  import UnreadableCard from "../UnreadableCard.svelte";
 
   let { controller, items }: { controller: DiagramController; items: DiagramItem[] } = $props();
 
@@ -15,7 +16,11 @@
 
 <div class="tree" data-testid="tree-items">
   {#each rows as row (row.key)}
-    <TreeLine {controller} {row} />
+    {#if row.kind === "unreadable"}
+      <UnreadableCard {controller} part={row.part} />
+    {:else}
+      <TreeLine {controller} {row} />
+    {/if}
     {#if row.kind === "definition"}
       <div class="under" data-depth={row.depth + 1} style={indentStyle(row.depth + 1)}>
         <button

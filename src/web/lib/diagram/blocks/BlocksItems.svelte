@@ -1,22 +1,21 @@
 <script lang="ts">
-  import { spanKey, type DiagramItem } from "../diagram";
+  import { spanKey, spanOf, type DiagramItem } from "../diagram";
   import type { DiagramController } from "../diagram-controller.svelte";
+  import UnreadableCard from "../UnreadableCard.svelte";
   import Block from "./Block.svelte";
   import HatBlock from "./HatBlock.svelte";
 
   let { controller, items }: { controller: DiagramController; items: DiagramItem[] } = $props();
-
-  function keyOf(item: DiagramItem): string {
-    return item.type === "definition" ? spanKey(item.definition) : spanKey(item.step);
-  }
 </script>
 
 <div class="blocks" data-testid="blocks-items">
-  {#each items as item (keyOf(item))}
+  {#each items as item (spanKey(spanOf(item)))}
     {#if item.type === "definition"}
       <HatBlock {controller} definition={item.definition} />
-    {:else}
+    {:else if item.type === "step"}
       <Block {controller} step={item.step} />
+    {:else}
+      <UnreadableCard {controller} part={item.part} />
     {/if}
   {/each}
 </div>

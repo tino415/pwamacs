@@ -13,7 +13,17 @@ export interface Diagram {
 }
 
 export type DiagramItem =
-  { type: "definition"; definition: Definition } | { type: "step"; step: Step };
+  | { type: "definition"; definition: Definition }
+  | { type: "step"; step: Step }
+  | { type: "unreadable"; part: UnreadableText };
+
+export interface UnreadableText extends Span {
+  text: string;
+  message: string;
+  position: number;
+  line: number;
+  closed: string | undefined;
+}
 
 export type DefinitionHead = "defcommand" | "defun" | "defmacro";
 
@@ -91,6 +101,17 @@ export interface Slot extends Span {
   node: SyntaxNode;
   call?: Step;
   place: Place;
+}
+
+export function spanOf(item: DiagramItem): Span {
+  switch (item.type) {
+    case "definition":
+      return item.definition;
+    case "step":
+      return item.step;
+    case "unreadable":
+      return item.part;
+  }
 }
 
 export function spanKey(span: Span): string {

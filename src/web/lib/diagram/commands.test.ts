@@ -51,6 +51,40 @@ describe("the diagram commands", () => {
     expect(fake.messages).toEqual(["7"]);
   });
 
+  it("evaluates a form next to one that does not read, and names the line of that one", async () => {
+    const fake = fakeEditor("(+ 1 2)\n\n(+ 3", "text");
+    defineDiagramCommands(fake.editor, fake.styles);
+    placePointAt(fake.editor, 2);
+    await fake.editor.lisp.call("eval-defun", []);
+    expect(fake.messages).toEqual(["3"]);
+    placePointAt(fake.editor, "(+ 1 2)\n\n(+".length);
+    await expect(fake.editor.lisp.call("eval-defun", [])).rejects.toThrow(
+      "init.el, line 3: Missing )",
+    );
+  });
+
+  it("names the line of an extra bracket right after a form when the point is on it", async () => {
+    const fake = fakeEditor("(+ 1 2))", "text");
+    defineDiagramCommands(fake.editor, fake.styles);
+    placePointAt(fake.editor, 7);
+    await expect(fake.editor.lisp.call("eval-defun", [])).rejects.toThrow(
+      "init.el, line 1: Unexpected )",
+    );
+  });
+
+  it.each(["(+ 1 2)\n\n(+ 3 ", "(+ 1 2)\n\n(+ 3\n\n"])(
+    "evaluates nothing before an open form when the point is right after it in %j",
+    async (source) => {
+      const fake = fakeEditor(source, "text");
+      defineDiagramCommands(fake.editor, fake.styles);
+      placePointAt(fake.editor, source.length);
+      await expect(fake.editor.lisp.call("eval-defun", [])).rejects.toThrow(
+        "init.el, line 3: Missing )",
+      );
+      expect(fake.messages).toEqual([]);
+    },
+  );
+
   it("evaluates the form that ends right before the point", async () => {
     const fake = fakeEditor("(+ 1 2)\n(+ 3 4)", "text");
     defineDiagramCommands(fake.editor, fake.styles);

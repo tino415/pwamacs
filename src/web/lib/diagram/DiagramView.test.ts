@@ -77,10 +77,19 @@ describe("the diagram view", () => {
 
   it("shows why a text does not read", async () => {
     const fake = setUp("(defun f ()\n  (oops");
+    const points: unknown[] = [];
+    fake.editor.lisp.defineFunction({
+      name: "goto-char",
+      doc: "Move the point.",
+      parameters: [{ name: "position", kind: "number" }],
+      run: (position) => void points.push(position),
+    });
     expect(screen.getByTestId("parse-error").textContent).toContain("Line 2");
     await fireEvent.click(screen.getByTestId("show-text"));
     expect(fake.buffer.view).toBe("text");
     expect(fake.buffer.mode).toBe("lisp-mode");
+    await waitFor(() => expect(points).toEqual(["(defun f ()\n  (".length]));
+    expect(fake.reported).toEqual([]);
   });
 
   it("lights up the steps a run went through", async () => {
@@ -117,12 +126,54 @@ describe("the diagram view", () => {
     expect(screen.getByTestId("diagram").dataset.style).toBe("tree");
   });
 
-  it("keeps the parse error in every style", async () => {
-    const fake = setUp("(defun f ()\n  (oops");
-    await fake.editor.lisp.evaluateSource("(setq diagram-style 'blocks)", "test");
-    await waitFor(() => expect(screen.getByTestId("diagram").dataset.style).toBe("blocks"));
-    expect(screen.getByTestId("parse-error")).toBeTruthy();
-    expect(screen.queryByTestId("blocks-items")).toBeNull();
+  for (const style of ["flow", "blocks", "tree"] as const) {
+    it(`draws a part that does not read among the ones that do, in the ${style}`, async () => {
+      setUp(`(defun f ()\n  (oops\n\n${PROGRAM}`, style);
+      expect(screen.getByTestId("unreadable-text").textContent).toBe("(defun f ()\n  (oops");
+      expect(screen.getAllByTestId("definition")).toHaveLength(1);
+      expect(screen.getByTestId("new-command")).toBeTruthy();
+      await fireEvent.click(screen.getByTestId("close-brackets"));
+      await waitFor(() => expect(screen.queryByTestId("parse-error")).toBeNull());
+      expect(screen.getAllByTestId("definition")).toHaveLength(2);
+    });
+  }
+
+  it("starts an empty text with a command", async () => {
+    const fake = setUp("");
+    fake.answers.push("greet");
+    await fireEvent.click(screen.getByTestId("new-command"));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "greet" })).toBeTruthy());
+    expect(fake.text.value).toBe('(defcommand greet ()\n  "Describe what this command does.")\n');
+  });
+
+  it("offers an edit, and no closing, of one line with a string left open", () => {
+    setUp('(message "hi)');
+    expect(screen.getByTestId("edit-unreadable")).toBeTruthy();
+    expect(screen.queryByTestId("close-brackets")).toBeNull();
+  });
+
+  it("offers no edit of a part longer than a line", () => {
+    setUp("(when t\n  (oops)");
+    expect(screen.getByTestId("close-brackets")).toBeTruthy();
+    expect(screen.queryByTestId("edit-unreadable")).toBeNull();
+  });
+
+  it.each<[DiagramStyle, string]>([
+    ["flow", ".head"],
+    ["blocks", '[data-testid="step-title"]'],
+    ["tree", ".title"],
+  ])("clears the last message when a step is selected in %s", async (style, title) => {
+    const fake = setUp(undefined, style);
+    const step = screen.getAllByTestId("step")[0]!;
+    await fireEvent.click(step.querySelector(title)!);
+    expect(fake.echoClears).toBe(1);
+  });
+
+  it("clears the last message when one of its buttons is pressed", async () => {
+    const fake = setUp();
+    fake.answers.push("wave");
+    await fireEvent.click(screen.getByTestId("rename-definition"));
+    expect(fake.echoClears).toBe(1);
   });
 });
 

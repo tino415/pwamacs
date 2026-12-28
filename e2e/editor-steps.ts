@@ -4,10 +4,14 @@ import { dirname, join } from "node:path";
 import { expect, startScreen, test } from "./support";
 
 export function accountFile(path: string, text: string): string {
-  const file = join(process.env.PWAMACS_E2E_ACCOUNT_HOME!, folderOfThisWalk(), path);
+  const file = accountPath(path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
   return file;
+}
+
+export function accountPath(path: string): string {
+  return join(process.env.PWAMACS_E2E_ACCOUNT_HOME!, folderOfThisWalk(), path);
 }
 
 export async function openFileFromStart(page: Page, path: string): Promise<void> {

@@ -3,7 +3,7 @@ import type { TextPatch } from "../text/contract";
 import type { Definition, DefinitionParameter, OptionField, TextField } from "./diagram";
 import { insertion } from "./patches";
 import { insertAfter } from "./step-edits";
-import { columnOf, removalRange } from "./text-layout";
+import { columnOf, removal } from "./text-layout";
 
 export function addDefinition(tree: SyntaxTree, formText: string): TextPatch[] {
   const source = tree.source;
@@ -102,10 +102,7 @@ function replaceOrRemove(
   whole: { start: number; end: number },
   value: string,
 ): TextPatch[] {
-  if (value === "") {
-    const { from, to } = removalRange(tree, whole);
-    return [{ from, to, insert: "" }];
-  }
+  if (value === "") return [removal(tree, whole)];
   return [{ from: field.start, to: field.end, insert: printValue(value) }];
 }
 

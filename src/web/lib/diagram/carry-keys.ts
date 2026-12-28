@@ -8,13 +8,13 @@ export function carryKeys(
 ): Record<string, boolean> {
   return Object.fromEntries(
     Object.entries(flags).flatMap(([key, flag]) => {
-      const carried = carriedKey(key, patches);
+      const carried = carryKey(key, patches);
       return carried === undefined ? [] : [[carried, flag]];
     }),
   );
 }
 
-function carriedKey(key: string, patches: readonly TextPatch[]): string | undefined {
+export function carryKey(key: string, patches: readonly TextPatch[]): string | undefined {
   const parsed = /^(\d+)-(\d+)(.*)$/.exec(key);
   if (!parsed) return undefined;
   const [, startText, endText, rest] = parsed;

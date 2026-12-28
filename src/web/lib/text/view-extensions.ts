@@ -1,5 +1,5 @@
 import { bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import type { Extension } from "@codemirror/state";
+import type { Extension, Transaction } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, keymap } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { Buffer, Editor } from "../kernel/contract";
@@ -19,8 +19,15 @@ export function viewExtensions(editor: Editor, buffer: Buffer, text: TextBuffer)
       if (editor.keys.offerTypedText(typed)) return true;
       return buffer.readOnly;
     }),
+    EditorView.updateListener.of((update) => {
+      if (update.transactions.some(isTypedEdit)) editor.clearEcho();
+    }),
     EditorView.contentAttributes.of({ "data-testid": "text-input", "aria-label": buffer.name }),
   ];
+}
+
+function isTypedEdit(transaction: Transaction): boolean {
+  return transaction.isUserEvent("input") || transaction.isUserEvent("delete");
 }
 
 function plainKeymap(editor: Editor, buffer: Buffer, text: TextBuffer): Extension {
@@ -29,6 +36,7 @@ function plainKeymap(editor: Editor, buffer: Buffer, text: TextBuffer): Extensio
       key: key.codeMirrorKey,
       run: () => {
         if (key.edits && buffer.readOnly) return true;
+        if (key.edits) editor.clearEcho();
         try {
           key.run(text);
         } catch (error) {

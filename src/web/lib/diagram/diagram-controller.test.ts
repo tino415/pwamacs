@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defineDiagramCommands } from "./commands";
-import { spanKey, type Definition, type Diagram, type Step } from "./diagram";
+import { spanKey, type Definition, type Diagram, type Step, type UnreadableText } from "./diagram";
 import { DiagramController } from "./diagram-controller.svelte";
 import { fakeEditor } from "./fake-editor.svelte";
 import type { DiagramStyle } from "./style";
@@ -25,7 +25,6 @@ function setUp() {
 }
 
 function greet(controller: DiagramController): Definition {
-  if (!controller.projection.ok) throw new Error("no diagram");
   return controller.projection.diagram.definitions[0] as Definition;
 }
 
@@ -73,7 +72,6 @@ function styled(source: string, style: DiagramStyle) {
 }
 
 function diagramOf(controller: DiagramController): Diagram {
-  if (!controller.projection.ok) throw new Error("no diagram");
   return controller.projection.diagram;
 }
 
@@ -90,7 +88,10 @@ function everyStep(diagram: Diagram): Step[] {
     ...step.sections.flatMap((section) => section.body.steps.flatMap(inside)),
   ];
   return diagram.items
-    .flatMap((item) => (item.type === "step" ? [item.step] : item.definition.body.steps))
+    .flatMap((item) => {
+      if (item.type === "step") return [item.step];
+      return item.type === "definition" ? item.definition.body.steps : [];
+    })
     .flatMap(inside);
 }
 
@@ -153,5 +154,120 @@ describe("the folds through an edit", () => {
     expect(fake.text.value).toBe("(defun first ()\n  (a)\n  (c))\n\n(defun second ()\n  (b))");
     expect(controller.isFolded(spanKey(secondAfter))).toBe(true);
     expect(controller.isFolded(spanKey(firstAfter))).toBe(false);
+  });
+});
+
+describe("a part that does not read", () => {
+  const BROKEN = "(defun first ()\n  (a)\n\n(defun second ()\n  (b))\n";
+
+  function brokenPart(controller: DiagramController): UnreadableText {
+    const item = diagramOf(controller).items.find((each) => each.type === "unreadable");
+    if (item?.type !== "unreadable") throw new Error("every part reads");
+    return item.part;
+  }
+
+  it("is closed where it ends", () => {
+    const { fake, controller } = styled(BROKEN, "flow");
+    controller.closeBrackets(brokenPart(controller));
+    expect(fake.text.value).toBe("(defun first ()\n  (a))\n\n(defun second ()\n  (b))\n");
+  });
+
+  it("is replaced by the text written for it", async () => {
+    const { fake, controller } = styled('(message "hi)', "flow");
+    fake.answers.push('(message "hi")');
+    await controller.editUnreadable(brokenPart(controller));
+    expect(fake.text.value).toBe('(message "hi")');
+  });
+
+  it("stays as it is when the text written for it does not read", async () => {
+    const { fake, controller } = styled("(a", "flow");
+    fake.answers.push("(b");
+    await expect(controller.editUnreadable(brokenPart(controller))).rejects.toThrow("Missing )");
+    expect(fake.text.value).toBe("(a");
+  });
+
+  it("is deleted without the forms around it", () => {
+    const { fake, controller } = styled("(a)\n\n(b\n\n(c)\n", "flow");
+    controller.deleteUnreadable(brokenPart(controller));
+    expect(fake.text.value).toBe("(a)\n\n(c)\n");
+  });
+
+  it("leaves the other definitions to edit", async () => {
+    const { fake, controller } = styled(BROKEN, "flow");
+    fake.answers.push("(c)");
+    await controller.addStepAt(diagramOf(controller).definitions[0]!.body, 1);
+    expect(fake.text.value).toBe("(defun first ()\n  (a)\n\n(defun second ()\n  (b)\n  (c))\n");
+  });
+
+  it("does not take in a new command", async () => {
+    const { fake, controller } = styled("(", "flow");
+    fake.answers.push("greet");
+    await controller.newCommand();
+    expect(diagramOf(controller).definitions.map((each) => each.name.text)).toEqual(["greet"]);
+    expect(brokenPart(controller).text).toBe("(");
+  });
+
+  it.each([
+    ["1 )2", "1 2"],
+    ["1)2", "1 2"],
+    ["(a) )(b)", "(a)(b)"],
+  ])("joins no two words when it is deleted from %j", (source, after) => {
+    const { fake, controller } = styled(source, "flow");
+    controller.deleteUnreadable(brokenPart(controller));
+    expect(fake.text.value).toBe(after);
+  });
+
+  it("is replaced by more than one expression", async () => {
+    const { fake, controller } = styled("(a)\n(b (c)", "flow");
+    fake.answers.push("(b) (c)");
+    await controller.editUnreadable(brokenPart(controller));
+    expect(fake.text.value).toBe("(a)\n(b) (c)");
+  });
+
+  it("keeps the selected step selected when it is deleted", () => {
+    const { controller } = styled("(aa\n(b)\n(c)", "flow");
+    controller.select(controller.steps[0]);
+    controller.deleteUnreadable(brokenPart(controller));
+    expect(controller.selectedStep?.text).toBe("(b)");
+  });
+
+  it("keeps its comment to itself when the step after it is deleted", () => {
+    const { fake, controller } = styled("(a ; why\n(b) (c)\n", "flow");
+    controller.deleteStep(controller.steps[0]!);
+    expect(fake.text.value).toBe("(a ; why\n (c)\n");
+  });
+
+  it("is a border for the steps around it", () => {
+    const { fake, controller } = styled("(a)\n(b\n(c)\n(d)", "flow");
+    const [a, c] = controller.steps as [Step, Step];
+    expect(controller.canMove(a, 1)).toBe(false);
+    expect(controller.canMove(c, -1)).toBe(false);
+    expect(controller.canMove(c, 1)).toBe(true);
+    controller.moveStep(a, 1);
+    expect(fake.text.value).toBe("(a)\n(b\n(c)\n(d)");
+  });
+
+  it.each(["'", '"abc'])("refuses a new command that %j would take in", async (source) => {
+    const { fake, controller } = styled(source, "flow");
+    fake.answers.push("greet");
+    await expect(controller.newCommand()).rejects.toThrow("Repair line 1 first");
+    expect(fake.text.value).toBe(source);
+  });
+
+  it.each([
+    ["(defcommand one ()\n  (a))\n\n(defcommand two ()\n  (b", "Repair line 5 first"],
+    ["(defcommand two ()", "Repair line 1 first"],
+  ])("gets no step meant for it into another command in %j", async (source, message) => {
+    const { fake, controller } = styled(source, "flow");
+    fake.answers.push("(c)");
+    await expect(controller.addStepAfter(undefined)).rejects.toThrow(message);
+    expect(fake.text.value).toBe(source);
+  });
+
+  it("stops a run with its line", async () => {
+    const { controller } = styled("(defcommand hi ()\n  (a))\n\n(b", "flow");
+    await expect(controller.run(diagramOf(controller).definitions[0]!)).rejects.toThrow(
+      "init.el, line 4: Missing )",
+    );
   });
 });

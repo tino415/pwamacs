@@ -8,6 +8,7 @@ import {
   type Section,
   type Slot,
   type Step,
+  type UnreadableText,
 } from "../diagram";
 import { shownSectionLabel } from "../section-label";
 
@@ -27,9 +28,12 @@ type Entry = { key: string; text: string } & (
   | { kind: "section"; step: Step; section: Section }
   | { kind: "raw"; node: SyntaxNode }
   | { kind: "add"; body: Body }
+  | { kind: "unreadable"; part: UnreadableText }
 );
 
 export type TreeRow = Entry & { depth: number; fold: Fold | undefined };
+
+export type LineRow = Exclude<TreeRow, { kind: "unreadable" }>;
 
 export type TreeRowKind = TreeRow["kind"];
 
@@ -58,7 +62,18 @@ function flatten(outline: Outline, depth: number, folded: Folded): TreeRow[] {
 }
 
 function itemOutline(item: DiagramItem): Outline {
-  return item.type === "definition" ? definitionOutline(item.definition) : stepOutline(item.step);
+  switch (item.type) {
+    case "definition":
+      return definitionOutline(item.definition);
+    case "step":
+      return stepOutline(item.step);
+    case "unreadable":
+      return unreadableOutline(item.part);
+  }
+}
+
+function unreadableOutline(part: UnreadableText): Outline {
+  return leaf({ kind: "unreadable", key: `unreadable:${spanKey(part)}`, text: part.text, part });
 }
 
 function definitionOutline(definition: Definition): Outline {

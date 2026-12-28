@@ -139,21 +139,44 @@ async function writeOrAsk(
   context: FileContext,
   path: string,
   text: string,
-  expected: ExpectedOnDisk,
+  expected?: ExpectedOnDisk,
 ): Promise<WrittenFile | undefined> {
   const { editor, machine } = context;
   try {
     return await machine.call("/api/files/write", { path, text, expectedModifiedMs: expected });
   } catch (error) {
     if (!(error instanceof MachineError)) throw error;
+    if (error.code === "not-found" && (await isMissing(machine, parentOf(path)))) {
+      if (!(await makeFolderIfWanted(context, parentOf(path)))) return undefined;
+      return writeOrAsk(context, path, text, expected);
+    }
     if (error.code !== "changed-on-disk" && error.code !== "exists") throw error;
     const question =
       error.code === "exists"
         ? `File ${baseName(path)} exists; overwrite? `
         : `${baseName(path)} changed on disk; save anyway? `;
     if (!(await confirm(editor, question))) return undefined;
-    return machine.call("/api/files/write", { path, text });
+    return writeOrAsk(context, path, text);
   }
+}
+
+async function isMissing(machine: MachineClient, path: string): Promise<boolean> {
+  try {
+    await machine.call("/api/files/stat", { path });
+    return false;
+  } catch (error) {
+    if (error instanceof MachineError && error.code === "not-found") return true;
+    throw error;
+  }
+}
+
+async function makeFolderIfWanted(
+  { editor, machine }: FileContext,
+  folder: string,
+): Promise<boolean> {
+  if (!(await confirm(editor, `Make missing folder ${folder}? `))) return false;
+  await machine.call("/api/files/make-directory", { path: folder });
+  return true;
 }
 
 async function visitPath({ editor, buffer, text }: TextTarget, path: string): Promise<void> {

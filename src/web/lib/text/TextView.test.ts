@@ -18,6 +18,20 @@ describe("TextView", () => {
     expect(content.text()).toBe("hello");
   });
 
+  it("clears the last message for a typed edit and not for one a command makes", async () => {
+    const fake = createFakeEditor();
+    const buffer = await createTextBuffer(fake.editor, { name: "t", text: "(" });
+    const content = buffer.content as TextBuffer;
+    const view = render(TextView, { editor: fake.editor, buffer });
+    content.insertAtPoint(";");
+    expect(fake.echoClears).toBe(0);
+    content.editorView?.dispatch({ changes: { from: 1, insert: ")" }, userEvent: "input.type" });
+    expect(fake.echoClears).toBe(1);
+    content.editorView?.dispatch({ changes: { from: 0, to: 1 }, userEvent: "delete.backward" });
+    expect(fake.echoClears).toBe(2);
+    view.unmount();
+  });
+
   it("makes the state read-only with the buffer", async () => {
     const fake = createFakeEditor();
     const buffer = await createTextBuffer(fake.editor, { name: "t", text: "x" });

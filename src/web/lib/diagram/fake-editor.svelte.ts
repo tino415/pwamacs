@@ -46,6 +46,7 @@ export interface FakeEditor {
   values: LispValue[];
   reported: unknown[];
   messages: string[];
+  readonly echoClears: number;
   styles: MemoryStyleStore;
   whileAsking: () => void;
 }
@@ -56,6 +57,7 @@ export function fakeEditor(source: string, view = "diagram"): FakeEditor {
   const values: LispValue[] = [];
   const reported: unknown[] = [];
   const messages: string[] = [];
+  let echoClears = 0;
   const asking = { whileAsking: () => {} };
   const lisp = createInterpreter();
   const buffer = {
@@ -91,6 +93,9 @@ export function fakeEditor(source: string, view = "diagram"): FakeEditor {
     }),
     message: (line: string) => messages.push(line),
     report: (error: unknown) => reported.push(error),
+    clearEcho: () => {
+      echoClears += 1;
+    },
   } as unknown as Editor;
   return {
     editor,
@@ -100,6 +105,9 @@ export function fakeEditor(source: string, view = "diagram"): FakeEditor {
     values,
     reported,
     messages,
+    get echoClears() {
+      return echoClears;
+    },
     styles: new MemoryStyleStore(),
     set whileAsking(action: () => void) {
       asking.whileAsking = action;

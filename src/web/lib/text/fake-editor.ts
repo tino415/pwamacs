@@ -45,6 +45,7 @@ export interface FakeEditor {
   messages: string[];
   reports: unknown[];
   hooks: string[];
+  echoClears: number;
   prompts: string[];
   loaded: string[];
   answers: string[];
@@ -64,6 +65,7 @@ export function createFakeEditor(): FakeEditor {
     messages: [],
     reports: [],
     hooks: [],
+    echoClears: 0,
     prompts: [],
     loaded: [],
     answers: [],
@@ -140,6 +142,7 @@ export function createFakeEditor(): FakeEditor {
     },
     message: (text: string) => fake.messages.push(text),
     report: (error: unknown) => fake.reports.push(error),
+    clearEcho: () => (fake.echoClears += 1),
     killRing: fake.killRing,
     runHook: async (name: string) => {
       fake.hooks.push(name);

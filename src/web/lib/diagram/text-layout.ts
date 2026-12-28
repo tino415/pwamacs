@@ -1,4 +1,5 @@
-import type { Span, SyntaxTree } from "../lisp";
+import { isDelimiter, type Span, type SyntaxTree } from "../lisp";
+import type { TextPatch } from "../text/contract";
 
 export function lineStart(source: string, position: number): number {
   return source.lastIndexOf("\n", position - 1) + 1;
@@ -32,7 +33,13 @@ export function afterTrailingComment(tree: SyntaxTree, position: number): number
   return comment ? comment.end : position;
 }
 
-export function removalRange(tree: SyntaxTree, span: Span): { from: number; to: number } {
+export function removal(tree: SyntaxTree, span: Span): TextPatch {
+  const { from, to } = removalRange(tree, span);
+  const wouldJoin = !isDelimiter(tree.source[from - 1]) && !isDelimiter(tree.source[to]);
+  return { from, to, insert: wouldJoin ? " " : "" };
+}
+
+function removalRange(tree: SyntaxTree, span: Span): { from: number; to: number } {
   const source = tree.source;
   const to = startsLine(source, span.start) ? afterTrailingComment(tree, span.end) : span.end;
   const from = whitespaceStartBefore(source, span.start);

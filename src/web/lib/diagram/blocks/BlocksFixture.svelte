@@ -5,6 +5,4 @@
   let { controller }: { controller: DiagramController } = $props();
 </script>
 
-{#if controller.projection.ok}
-  <BlocksItems {controller} items={controller.projection.diagram.items} />
-{/if}
+<BlocksItems {controller} items={controller.projection.diagram.items} />

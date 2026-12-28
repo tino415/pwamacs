@@ -37,6 +37,7 @@ export interface Editor {
   readonly echo: string;
   readonly messages: readonly string[];
   message(text: string): void;
+  clearEcho(): void;
   report(error: unknown): void;
 
   readonly killRing: KillRing;

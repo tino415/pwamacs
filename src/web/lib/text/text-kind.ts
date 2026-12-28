@@ -38,11 +38,13 @@ export function receiveKey(editor: Editor, buffer: Buffer, stroke: KeyStroke): b
   if (!text) return false;
   if (isPrintable(stroke)) {
     if (buffer.readOnly) return false;
+    editor.clearEcho();
     text.insertAtPoint(stroke === "SPC" ? " " : stroke);
     return true;
   }
   const key = plainKeyOf(stroke);
   if (!key || (key.edits && buffer.readOnly)) return false;
+  if (key.edits) editor.clearEcho();
   try {
     key.run(text);
   } catch (error) {
