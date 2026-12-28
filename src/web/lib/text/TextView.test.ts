@@ -36,7 +36,8 @@ describe("TextView", () => {
     const fake = createFakeEditor();
     const buffer = await createTextBuffer(fake.editor, { name: "t", text: "x" });
     buffer.readOnly = true;
-    render(TextView, { editor: fake.editor, buffer });
+    const view = render(TextView, { editor: fake.editor, buffer });
     expect((buffer.content as TextBuffer).state.readOnly).toBe(true);
+    view.unmount();
   });
 });
